@@ -1,0 +1,7 @@
+# Written by reference.py. phi0_*: gamma 18, su 50, H 10, toe at (20, 0).
+case,xc,yc,r,factor_of_safety,stability_number,kind
+phi0_90,5.9270,22.0537,26.1614,1.06426,3.8313,toe circle
+phi0_75,15.2706,16.5937,17.2545,1.26793,4.5645,toe circle
+phi0_60,20.1438,14.7386,14.7393,1.45760,5.2474,toe circle
+phi0_30_base_5,28.6605,16.7405,21.7405,1.69624,6.1065,touches the base
+bishop_water,33.0000,46.0000,22.0000,1.29428,,fixed circle

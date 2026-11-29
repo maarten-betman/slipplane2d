@@ -10,13 +10,20 @@ pub enum Reject {
     NoSoil,
     /// The slip plane leaves the model through a side or through the base.
     LeavesModel,
-    /// The slip plane comes out at the surface and goes in again, so it
-    /// cuts off more than one body.
+    /// A slip plane given as a polyline comes above the surface between
+    /// its ends. (A circle that does so cuts off several bodies, and each
+    /// is computed.)
     CutsSurface,
     /// The slip plane does not start and end on the surface: a polyline
     /// with an end above or below it, or a circle so deep that its lower
     /// half ends inside the soil.
     EndsNotOnSurface,
+    /// The body slides the other way than the direction asked for.
+    WrongDirection,
+    /// The driving moment is zero: nothing makes the body slide.
+    NoDrivingMoment,
+    /// The iteration for the factor of safety did not converge.
+    NoConvergence,
 }
 
 impl fmt::Display for Reject {
@@ -26,6 +33,9 @@ impl fmt::Display for Reject {
             Reject::LeavesModel => "it leaves the model through a side or the base",
             Reject::CutsSurface => "it crosses the surface more than twice",
             Reject::EndsNotOnSurface => "it does not start and end on the surface",
+            Reject::WrongDirection => "the body slides the other way than asked for",
+            Reject::NoDrivingMoment => "there is no driving moment",
+            Reject::NoConvergence => "the factor of safety did not converge",
         })
     }
 }

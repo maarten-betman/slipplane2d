@@ -5,8 +5,10 @@ of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
 check on the settled geometry, the pore pressure and the undrained shear
 strength that the settlement model computed, at every load stage.
 
-**Status: under construction.** Geometry, slices, water and strength models are built and tested
-(work packages 0 to 3 of the plan); no factor of safety is computed yet.
+**Status: under construction.** Geometry, water, strength models and
+Bishop's method with a grid search are built and tested (work packages 0 to
+4 of the plan). They can be used from Rust; the case file, the command line
+program and the Python package are not there yet.
 
 Planned:
 
@@ -33,6 +35,8 @@ interface.
 - [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
 - [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress
+- [`docs/theory/bishop.md`](docs/theory/bishop.md): Bishop, the grid search and its checks
+- [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
 
 ## Licence

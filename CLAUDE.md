@@ -10,9 +10,8 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP3 are done (workspace, geometry, slices, water,
-strength). No
-factor of safety is computed yet; see "Current state" in `PLAN.md`.
+**Status:** WP0 to WP4 are done (workspace, geometry, slices, water,
+strength, Bishop with the grid search). No case file and no command line program yet; see "Current state" in `PLAN.md`.
 
 ## Commands
 
@@ -31,8 +30,10 @@ Cargo workspace, as isotache1d.
   - `src/geometry.rs` soils, polygons and their validation (`Geometry::new`),
     conversion from layers with base polylines (`Geometry::from_layers`),
     the soil column at an x, the total vertical stress at a point
+  - `src/bishop.rs`   Bishop on a circle (`bishop`), the grid search with
+    the moving grid and the safety overview (`bishop_search`), `Stage`
   - `src/slip.rs`     slip planes: circle or polyline
-  - `src/slice.rs`    where a slip plane cuts the soil (`sliding_range`) and
+  - `src/slice.rs`    where a slip plane cuts the soil (`sliding_bodies`) and
     the slices above it (`slices`)
   - `src/strength.rs` strength models (`Strength`), the yield stress of a
     stage (`State`), strength at the base of a slice (`base_strength`)
@@ -43,7 +44,8 @@ Cargo workspace, as isotache1d.
   - `tests/`          geometry and slices against plane geometry and hand
     calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
     (`water.rs`, with Archimedes on the sliding body), every strength
-    model against its formula (`strength.rs`), one test per validation rule
+    model against its formula (`strength.rs`), Bishop against closed
+    forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
 - `crates/cli` (`slipplane-cli`, binary `slipplane`): a stub until WP5;
   serde, toml and clap will live here
@@ -52,7 +54,14 @@ Cargo workspace, as isotache1d.
 - `docs/theory/geometry.md`: the rules of geometry and slices;
   `docs/theory/water.md`: pore pressure and free water;
   `docs/theory/strength.md`: strength models and yield stress;
+  `docs/theory/bishop.md`: Bishop, the grid search and its checks;
   `docs/guide/limitations.md`: what the package does not do
+
+- `validation/bishop-reference/`: `reference.py`, an independent
+  calculation in pure Python (phi = 0 stability numbers, Bishop on one
+  circle), and its output `reference.csv`; the Bishop tests quote it
+- `benchmarks/README.md`: benchmark results, their sources, and the
+  not-reproduced table
 
 Planned, not there yet:
 
@@ -61,7 +70,6 @@ Planned, not there yet:
 - `crates/py`: PyO3 bindings
 - `validation/<id>/`: case files, reference values as CSV with their
   origin, `plot.py`
-- `benchmarks/README.md`: benchmark results and the not-reproduced table
 
 ## Units
 
@@ -73,7 +81,8 @@ nowhere else.
 
 ## Numerical conventions that must not change silently
 
-Conventions 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3. The others are fixed in the
+Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
+2, 4 and 9 (searches) in WP4. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -87,17 +96,28 @@ and tested.
    inside the slice above that line, split at the phreatic line.
 1. **Slice base angle and direction of sliding.** `alpha` is
    `atan2(y_right - y_left, width)` of the base: positive when the base
-   rises towards +x, whatever the direction of sliding. The methods apply
-   the direction of sliding (to be fixed with Bishop in WP4).
+   rises towards +x, whatever the direction of sliding. The driving
+   moment about the centre is positive when it turns the body to the
+   left (towards -x). The methods use `alpha_d`, `alpha` for sliding to
+   the left and `-alpha` for sliding to the right, so a mirrored case
+   gives the same result.
 2. **Factor of safety.** Available over mobilised shear strength, the same
-   along the whole slip plane, for all methods; with the convergence
-   tolerance of its iteration. (WP4)
+   along the whole slip plane, for all methods. Bishop:
+   `F = R sum(tau l) / |M_d|` with
+   `tau = (c + sigma_v' tan(phi)) / (1 + tan(alpha_d) tan(phi) / F)`,
+   `sigma_v'` at the middle of the base, `l` the length of the chord,
+   and `M_d` from the slice weights at their lines of action plus the
+   free water. Fixed-point iteration from 1 until two values differ less
+   than `F_TOLERANCE` = 1e-8, at most 200 steps.
 3. **Where strength is evaluated.** At the middle of the slice base, with
    the soil found there. A point on the boundary between two polygons
    belongs to the upper one.
-4. **Tension and negative effective stress.** Which quantity is clamped,
-   and at what value; steep negative base angles in Bishop. Reported per
-   slice when it happens. (WP4)
+4. **Tension and negative effective stress.** As D-Stability: in the
+   formula for `tau` the angle is not taken below
+   `atan(tan(phi)/F)/2 - 45 degrees`, and when
+   `sigma_n' = sigma_v' - tau/F tan(alpha_d)` is negative it is set to
+   zero and `tau = c`. Both are flagged per slice (`alpha_limited`,
+   `no_tension`). Undrained slices are not touched.
 5. **Interpolation of fields.** First along the two verticals next to the
    point, between the points of each vertical (cell centres), then in x
    between the verticals (`Field::value`). No extrapolation: outside the
@@ -112,21 +132,27 @@ and tested.
    to it. On a vertical boundary the column just right
    of it counts.
 7. **Rejected, never repaired.** A slip plane is rejected (`Reject`) when
-   it cuts off no soil, cuts off more than one body (it comes out at the
-   surface and goes in again), leaves the model through a side or the
-   base, or does not start and end on the surface (a polyline with an end
-   off the surface, a circle whose lower half ends inside the soil).
-   Touching the base of the model is allowed. Forbidden lines follow in
-   WP10.
+   it cuts off no soil, leaves the model through a side or the base, does
+   not start and end on the surface (a polyline with an end off the
+   surface, a circle whose lower half ends inside the soil), is a
+   polyline that comes above the surface on its way, slides against the
+   direction asked for, has no driving moment, or does not converge.
+   Touching the base of the model is allowed. A circle that cuts off
+   several bodies is not rejected: every body is computed and the lowest
+   factor of safety counts (D-Stability takes the largest body; do not
+   go back to that, it misses the critical circle of a steep slope, see
+   `taylor_stability_numbers`). Forbidden lines follow in WP10.
 8. **Coupled strength.** In a coupled run `su` comes from the effective
    vertical stress and the yield stress of isotache1d
    (`su = S * sig_eff * (sigma_y / sig_eff)^m`, with
    `sigma_y = sigp0 * exp(eps_vp / (b - a))`), not from the slice weight,
    unless the option for the slice weight is on. See
    `docs/requirements.md`, section 4.4.
-9. **Seeds.** A seed gives the same slip plane and the same Monte Carlo
-   result on any number of threads. All random numbers are drawn up front
-   in a fixed order.
+9. **Seeds and threads.** A seed gives the same slip plane and the same
+   Monte Carlo result on any number of threads. All random numbers are
+   drawn up front in a fixed order. The grid search has no random
+   numbers; its circles are ordered by x of the centre, then y, then
+   tangent line, and of equal factors of safety the first wins.
 10. **Pore pressure from heads.** Along a vertical the head is piecewise
     linear in elevation: the phreatic level at the phreatic line,
     `head_above` and `head_below` at a reference line, constant below the

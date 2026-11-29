@@ -9,7 +9,7 @@
 //! plane (the chord of a circle), and all quantities belong to that base.
 
 use crate::error::{positive, require, Error, Reject};
-use crate::geometry::{area_moment, clip, proper_crossing, sort_dedup, Geometry, Point, GAMMA_W, TOL, TOL_GAP};
+use crate::geometry::{area_moment, clip, integral, proper_crossing, sort_dedup, Geometry, Point, GAMMA_W, TOL, TOL_GAP};
 use crate::water::Water;
 use crate::slip::SlipPlane;
 
@@ -56,11 +56,17 @@ pub struct Slice {
     pub soil: usize,
 }
 
-/// Where the slip plane enters and leaves the soil: the x of the two ends
-/// of the sliding body. Rejected when the slip plane cuts off no body or
-/// more than one, leaves the model through a side or the base, or does not
-/// start and end on the surface.
-pub fn sliding_range(geometry: &Geometry, plane: &SlipPlane) -> Result<(f64, f64), Error> {
+/// Every body the slip plane cuts off, as the x of its two ends, from left
+/// to right. A circle can cut off more than one: it comes out at the
+/// surface and goes in again at a ditch or a berm, or it passes through
+/// the toe of a steep slope and goes on below the ground in front of it.
+///
+/// A body is left out when it reaches a side of the model, when its slip
+/// plane goes below the base of the model, or when it does not end on the
+/// surface. With no body left the result is the reason of the first one.
+/// A polyline is given as one body: it is rejected when it comes above the
+/// surface on its way or does not start and end on it.
+pub fn sliding_bodies(geometry: &Geometry, plane: &SlipPlane) -> Result<Vec<(f64, f64)>, Error> {
     let (plane_lo, plane_hi) = plane.x_range();
     let lo = plane_lo.max(geometry.x_min());
     let hi = plane_hi.min(geometry.x_max());
@@ -87,56 +93,84 @@ pub fn sliding_range(geometry: &Geometry, plane: &SlipPlane) -> Result<(f64, f64
     for w in xs.windows(2) {
         if depth(0.5 * (w[0] + w[1])) > TOL_GAP {
             match bodies.last_mut() {
-                // two stretches that only touch the surface between them are one body
+                // two stretches with soil above the slip plane between them are one body
                 Some(last) if last.1 == w[0] && depth(w[0]) > TOL_GAP => last.1 = w[1],
                 _ => bodies.push((w[0], w[1])),
             }
         }
     }
-    let (a, b) = match bodies[..] {
-        [] => return Err(Error::Rejected(Reject::NoSoil)),
-        [one] => one,
-        _ => return Err(Error::Rejected(Reject::CutsSurface)),
-    };
+    if bodies.is_empty() {
+        return Err(Error::Rejected(Reject::NoSoil));
+    }
     if let SlipPlane::Polyline(_) = plane {
-        // the whole polyline must be the base of the body
+        // the whole polyline must be the base of one body
         if !is_root(plane_lo) || !is_root(plane_hi) {
             return Err(Error::Rejected(Reject::EndsNotOnSurface));
         }
-        if a - plane_lo > TOL_GAP || plane_hi - b > TOL_GAP {
+        if bodies.len() > 1 || bodies[0].0 - plane_lo > TOL_GAP || plane_hi - bodies[0].1 > TOL_GAP {
             return Err(Error::Rejected(Reject::CutsSurface));
         }
     }
-    // an end that is not on the surface is on a side of the model, or it
-    // is the end of a circle that lies too deep to come out
-    for (end, side) in [(a, geometry.x_min()), (b, geometry.x_max())] {
-        if !is_root(end) {
-            let on_side = (end - side).abs() < TOL_GAP;
-            return Err(Error::Rejected(if on_side { Reject::LeavesModel } else { Reject::EndsNotOnSurface }));
+
+    let check = |&(a, b): &(f64, f64)| -> Result<(), Reject> {
+        // an end that is not on the surface is on a side of the model, or
+        // it is the end of a circle that lies too deep to come out
+        for (end, side) in [(a, geometry.x_min()), (b, geometry.x_max())] {
+            if !is_root(end) {
+                let on_side = (end - side).abs() < TOL_GAP;
+                return Err(if on_side { Reject::LeavesModel } else { Reject::EndsNotOnSurface });
+            }
+        }
+        // the slip plane must stay above the base of the model
+        let mut xs = vec![a, b];
+        for w in geometry.base().windows(2) {
+            plane.crossings(w[0], w[1], &mut xs);
+        }
+        if let SlipPlane::Polyline(line) = plane {
+            xs.extend(line.points().iter().map(|p| p.x));
+        }
+        xs.retain(|&x| x >= a && x <= b);
+        sort_dedup(&mut xs, TOL_GAP);
+        let below = |x: f64| match (plane.y_at(x), geometry.base_y(x)) {
+            (Some(y), Some(base)) => y < base - TOL_GAP,
+            _ => true,
+        };
+        if xs.windows(2).any(|w| below(0.5 * (w[0] + w[1]))) || xs.iter().any(|&x| below(x)) {
+            return Err(Reject::LeavesModel);
+        }
+        Ok(())
+    };
+    let mut first = None;
+    let mut good = Vec::new();
+    for body in &bodies {
+        match check(body) {
+            Ok(()) => good.push(*body),
+            Err(why) => first = first.or(Some(why)),
         }
     }
-
-    // the slip plane must stay above the base of the model
-    let mut xs = vec![a, b];
-    for w in geometry.base().windows(2) {
-        plane.crossings(w[0], w[1], &mut xs);
+    match (good.is_empty(), first) {
+        (true, Some(why)) => Err(Error::Rejected(why)),
+        _ => Ok(good),
     }
-    if let SlipPlane::Polyline(line) = plane {
-        xs.extend(line.points().iter().map(|p| p.x));
-    }
-    xs.retain(|&x| x >= a && x <= b);
-    sort_dedup(&mut xs, TOL_GAP);
-    let below = |x: f64| match (plane.y_at(x), geometry.base_y(x)) {
-        (Some(y), Some(base)) => y < base - TOL_GAP,
-        _ => true,
-    };
-    if xs.windows(2).any(|w| below(0.5 * (w[0] + w[1]))) || xs.iter().any(|&x| below(x)) {
-        return Err(Error::Rejected(Reject::LeavesModel));
-    }
-    Ok((a, b))
 }
 
-/// The slices of the body above `plane`, from left to right.
+/// The ends of the body the slip plane cuts off; of several bodies (see
+/// `sliding_bodies`) the one with the largest area.
+pub fn sliding_range(geometry: &Geometry, plane: &SlipPlane) -> Result<(f64, f64), Error> {
+    let bodies = sliding_bodies(geometry, plane)?;
+    let area = |body: &(f64, f64)| integral(geometry.surface(), body.0, body.1) - plane.integral(body.0, body.1);
+    let mut best = bodies[0];
+    for body in &bodies[1..] {
+        if area(body) > area(&best) {
+            best = *body;
+        }
+    }
+    Ok(best)
+}
+
+/// The slices of the body above `plane`, from left to right. Of several
+/// bodies (see `sliding_bodies`) the one with the largest area; use
+/// `slices_of_body` to choose.
 ///
 /// `water`: soil below the phreatic line has its saturated unit weight;
 /// `None` means no water, all soil unsaturated and no pore pressure. The
@@ -151,7 +185,20 @@ pub fn slices(
     extra_x: &[f64],
 ) -> Result<Vec<Slice>, Error> {
     require(positive(max_width), || format!("the maximum slice width must be positive, got {max_width}"))?;
-    let (a, b) = sliding_range(geometry, plane)?;
+    let body = sliding_range(geometry, plane)?;
+    slices_of_body(geometry, plane, body, water, max_width, extra_x)
+}
+
+/// The slices of one body of `sliding_bodies`.
+pub fn slices_of_body(
+    geometry: &Geometry,
+    plane: &SlipPlane,
+    (a, b): (f64, f64),
+    water: Option<&Water>,
+    max_width: f64,
+    extra_x: &[f64],
+) -> Result<Vec<Slice>, Error> {
+    require(positive(max_width), || format!("the maximum slice width must be positive, got {max_width}"))?;
     let phreatic = water.map(Water::phreatic);
     if let Some(line) = phreatic {
         require(line.x_min() <= a && line.x_max() >= b, || {

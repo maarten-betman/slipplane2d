@@ -242,8 +242,8 @@ fn slip_plane_through_the_base_of_the_model() {
 }
 
 #[test]
-fn slip_plane_that_cuts_off_two_bodies() {
-    // a ditch between x = 18 and x = 22; the circle comes out in it
+fn a_circle_that_cuts_off_two_bodies() {
+    // a ditch between x = 18 and x = 22, left of the middle of the circle
     let g = Geometry::new(
         vec![soil("clay")],
         vec![Polygon::new(
@@ -252,13 +252,23 @@ fn slip_plane_that_cuts_off_two_bodies() {
         )],
     )
     .unwrap();
-    let plane = SlipPlane::circle(20.0, 16.0, 9.0).unwrap();
-    assert_eq!(sliding_range(&g, &plane), Err(Error::Rejected(Reject::CutsSurface)));
+    // comes out in the ditch: two bodies, the one right of the ditch is the larger
+    let plane = SlipPlane::circle(21.0, 16.0, 9.0).unwrap();
+    let bodies = slipplane2d::sliding_bodies(&g, &plane).unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert!(bodies[0].1 < 19.0 && bodies[1].0 > 19.0);
+    let (a, b) = sliding_range(&g, &plane).unwrap();
+    assert_eq!((a, b), bodies[1]);
+    assert!((b - (21.0 + 45f64.sqrt())).abs() < 1e-9, "{a} to {b}");
     // a deeper circle passes under the ditch and is one body
-    assert!(sliding_range(&g, &SlipPlane::circle(20.0, 16.0, 12.0).unwrap()).is_ok());
-    // a polyline that comes above the surface on its way
-    let plane = SlipPlane::polyline(&[(5.0, 10.0), (10.0, 5.0), (20.0, 8.0), (30.0, 5.0), (35.0, 10.0)]).unwrap();
-    assert_eq!(sliding_range(&g, &plane), Err(Error::Rejected(Reject::CutsSurface)));
+    let (a, b) = sliding_range(&g, &SlipPlane::circle(21.0, 16.0, 12.0).unwrap()).unwrap();
+    assert!(a < 18.0 && b > 22.0);
+}
+
+#[test]
+fn a_polyline_that_comes_above_the_surface_on_its_way() {
+    let plane = SlipPlane::polyline(&[(5.0, 10.0), (10.0, 5.0), (20.0, 11.0), (30.0, 5.0), (35.0, 10.0)]).unwrap();
+    assert_eq!(rejected(&plane), Reject::CutsSurface);
 }
 
 #[test]
@@ -386,4 +396,34 @@ fn state_rules() {
     };
     assert!(invalid(State::new(&g, StateKind::Ocr, &[], vec![line(8.0, 0.5)])).contains("state line 0: OCR"));
     assert!(invalid(State::new(&g, StateKind::Pop, &[], vec![line(4.0, 5.0), line(8.0, 5.0)])).contains("state line 1 lies above"));
+}
+
+#[test]
+fn search_grid_rules() {
+    use slipplane2d::{bishop_search, BishopGrid, Range, Settings, Stage};
+    let g = block();
+    let ok = Range { min: 10.0, max: 20.0, n: 3 };
+    let grid = |xc: Range, yc: Range, tangent: Range| {
+        invalid(bishop_search(&Stage::new(&g), &BishopGrid { xc, yc, tangent, move_grid: false }, &Settings::default()))
+    };
+    assert!(grid(Range { min: f64::NAN, ..ok }, ok, ok).contains("centres in x: the range must be finite"));
+    assert!(grid(ok, Range { n: 0, ..ok }, ok).contains("centres in y: the range needs at least one value"));
+    assert!(grid(ok, ok, Range { min: 30.0, ..ok }).contains("tangent lines: the maximum 20 is below the minimum 30"));
+    assert!(grid(Range { max: 10.0, ..ok }, ok, ok).contains("3 values need a maximum above the minimum"));
+    assert!(grid(Range { n: 1, ..ok }, ok, ok).contains("one value cannot span"));
+    let bad_width = Settings { max_slice_width: 0.0, ..Settings::default() };
+    let r = bishop_search(&Stage::new(&g), &BishopGrid { xc: ok, yc: ok, tangent: ok, move_grid: false }, &bad_width);
+    assert!(invalid(r).contains("slice width"));
+    // one value is a range of its own
+    let one = Range { min: 15.0, max: 15.0, n: 1 };
+    assert!(!grid(one, ok, ok).contains("centres in x"));
+}
+
+#[test]
+fn bishop_circle_rules() {
+    use slipplane2d::{bishop, Circle, Settings, Stage};
+    let g = block();
+    assert!(invalid(bishop(&Stage::new(&g), Circle { xc: 20.0, yc: 13.0, r: -1.0 }, &Settings::default())).contains("radius"));
+    let bad = Settings { max_slice_width: f64::NAN, ..Settings::default() };
+    assert!(invalid(bishop(&Stage::new(&g), Circle { xc: 20.0, yc: 13.0, r: 5.0 }, &bad)).contains("slice width"));
 }

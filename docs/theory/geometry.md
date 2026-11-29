@@ -43,12 +43,16 @@ A point on the boundary between two polygons belongs to the upper polygon.
 
 ## Slip planes
 
-A slip plane is a circle or a polyline with increasing x. Of a circle only the lower half is used. The sliding body is the soil between the slip plane and the surface. A slip plane is rejected, and never repaired, when it:
+A slip plane is a circle or a polyline with increasing x. Of a circle only the lower half is used. A sliding body is the soil between the slip plane and the surface, from one point where the slip plane meets the surface to the next.
+
+A circle can cut off more than one body: at a ditch or a berm, or at the toe of a steep slope. Each body counts as a slip plane of its own; see [Bishop](bishop.md) for how they are used. A polyline is given as one body.
+
+A slip plane, or one of the bodies of a circle, is rejected and never repaired when it:
 
 | Reason | Example |
 | --- | --- |
 | does not pass below the surface | a circle above the ground |
-| crosses the surface more than twice | a circle that comes out in a ditch and goes in again; a polyline with a point above the surface |
+| is a polyline that comes above the surface between its ends | a point of the polyline above the ground |
 | leaves the model through a side or the base | a circle that is cut by the edge of the model |
 | does not start and end on the surface | a polyline with an end below the surface; a circle with its centre so low that its lower half ends inside the soil |
 

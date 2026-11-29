@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0 to WP3.
+Done: WP0 to WP4.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -35,16 +35,29 @@ Done: WP0 to WP3.
   D-Stability manual 2024.01, sections 5.1 and 6.1 to 6.3, which could be
   downloaded and read this time.
 
-Next: WP4 (Bishop).
+- WP4: Bishop on one circle, the grid search with the moving grid, the
+  safety overview (M1, M4 to M6, Q1, Q4, Q5, G4). Checked against closed
+  forms, an independent Python calculation (`validation/bishop-reference`)
+  that reproduces Taylor's stability numbers, and ACADS 1(a) and 1(c);
+  see `benchmarks/README.md`. Taylor's table and the ACADS report were
+  not opened themselves; the benchmark page says what was.
+
+Next: WP5 (case file and command line program).
 
 Notes for later work packages:
 
-- A circle that comes out at the surface and goes in again (for example in
-  a ditch) is rejected as a whole. Look at this again with the grid search
-  of WP4: D-Stability may handle such circles differently.
-- `Geometry::column` and the clipping in `slices` go through all polygons
-  for every slice. Measure against N10 in WP4 and add a spatial index if
-  needed.
+- A circle that cuts off several bodies: all are computed and the lowest
+  factor of safety counts, where D-Stability takes the largest body. In
+  WP12 expect differences from D-Stability on cases with a ditch or a
+  steep toe, and report them as such.
+- The moving grid can stop in a local minimum (see the test
+  `the_grid_moves_to_the_minimum`). D-Stability's rule is the same.
+- D-Stability adds a resisting moment from the end sections for undrained
+  soil (manual 7.3.2.2). It is not built and not in the requirements;
+  decide in WP12 whether the comparison needs it.
+- Speed (N10): 93 025 circles on ACADS 1(a) with 0.5 m slices take 0.75 s
+  on the build machine, without a spatial index. Measure again on a
+  section with many polygons (a coupled run) before adding one.
 - State points and lines: D-Stability lets a state line interpolate to
   zero at a layer with a state point; here they do not interact. Compare
   in WP12 on a case that has both.

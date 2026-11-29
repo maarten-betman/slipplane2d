@@ -4,8 +4,8 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- No factor of safety is computed yet. Geometry, slip planes, slices, water and strength exist; the methods, the case file and the command line program follow.
-- The geometry is used from Rust only. There is no case file and no Python package yet.
+- Bishop on circles with a grid search works, from Rust only. There is no case file, no command line program and no Python package yet.
+- Uplift-Van, Spencer, loads, stages, the coupling with isotache1d and Monte Carlo follow.
 
 ## Geometry
 
@@ -15,7 +15,7 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## Slip planes and slices
 
-- A slip plane that comes out at the surface and goes in again, for example a circle through a ditch, is rejected as a whole. The part on either side of the ditch is not computed separately.
+- A circle that comes out at the surface and goes in again cuts off several bodies. Each is computed and the lowest factor of safety counts. D-Stability takes the body with the largest area, so results can differ on such circles.
 - The base of a slice of a circle is the chord, so the weight of the sliding body is slightly too low. The difference vanishes with the square of the slice width.
 - A slice base that lies exactly on the boundary between two soils gets the upper soil.
 - Loads are not yet part of the total vertical stress.
@@ -35,3 +35,12 @@ The package is under construction. This page lists what the parts that exist do 
 - A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
+
+## Bishop and the search
+
+- Bishop's method satisfies moment equilibrium and the vertical equilibrium of the slices, not horizontal equilibrium. It is for circles only.
+- The factor of safety depends on the slice width through the chords. With the default of 0.5 m the difference is small for circles of 10 m radius and more; use thinner slices for small circles.
+- Water above the whole slope does not cancel exactly against the submerged weight: a difference of the order of (slice width / radius) squared remains.
+- The moving grid can stop in a local minimum. Cover the area with the grid itself.
+- The resisting moment of the end sections of a slide of limited length, which D-Stability can add for undrained soil, is not included.
+- No tension crack, no earthquake load, no reinforcement.

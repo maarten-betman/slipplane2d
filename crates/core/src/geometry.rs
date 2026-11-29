@@ -106,6 +106,19 @@ fn interp(p: &[Point], x: f64) -> f64 {
     a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
 }
 
+/// Area under points with non-decreasing x between `a` and `b`, both
+/// inside their x-range.
+pub(crate) fn integral(p: &[Point], a: f64, b: f64) -> f64 {
+    let mut sum = 0.0;
+    for w in p.windows(2) {
+        let (lo, hi) = (w[0].x.max(a), w[1].x.min(b));
+        if hi > lo {
+            sum += 0.5 * (edge_y(w[0], w[1], lo) + edge_y(w[0], w[1], hi)) * (hi - lo);
+        }
+    }
+    sum
+}
+
 /// A soil: unit weights and shear strength.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Soil {

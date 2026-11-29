@@ -2,7 +2,7 @@
 //! is here; where it cuts the geometry is in `slice`.
 
 use crate::error::{positive, require, Error};
-use crate::geometry::{Point, Polyline, TOL};
+use crate::geometry::{integral, Point, Polyline, TOL};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Circle {
@@ -48,6 +48,22 @@ impl SlipPlane {
                 (dx.abs() <= c.r).then(|| c.yc - (c.r * c.r - dx * dx).max(0.0).sqrt())
             }
             SlipPlane::Polyline(p) => p.y_at(x),
+        }
+    }
+
+    /// Area under the slip plane between `a` and `b`, both inside its
+    /// x-range: the integral of its elevation.
+    pub(crate) fn integral(&self, a: f64, b: f64) -> f64 {
+        match self {
+            SlipPlane::Circle(c) => {
+                // primitive of sqrt(r^2 - t^2)
+                let f = |x: f64| {
+                    let t = (x - c.xc).clamp(-c.r, c.r);
+                    0.5 * (t * (c.r * c.r - t * t).max(0.0).sqrt() + c.r * c.r * (t / c.r).asin())
+                };
+                c.yc * (b - a) - (f(b) - f(a))
+            }
+            SlipPlane::Polyline(line) => integral(line.points(), a, b),
         }
     }
 
