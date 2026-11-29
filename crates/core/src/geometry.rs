@@ -527,6 +527,15 @@ impl Geometry {
         self.inside_x(x).then(|| interp(&self.surface, x))
     }
 
+    /// The surface just left and just right of `x`, if it has a vertical
+    /// step there.
+    pub fn surface_step(&self, x: f64) -> Option<(f64, f64)> {
+        self.surface
+            .windows(2)
+            .find(|w| (w[0].x - x).abs() < TOL_GAP && (w[1].x - w[0].x).abs() < TOL)
+            .map(|w| (w[0].y, w[1].y))
+    }
+
     /// Elevation of the underside of the model at `x`, as `surface_y`.
     pub fn base_y(&self, x: f64) -> Option<f64> {
         self.inside_x(x).then(|| interp(&self.base, x))

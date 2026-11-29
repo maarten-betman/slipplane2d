@@ -37,7 +37,7 @@ A test compares the soil column of the converted geometry with this rule at 1601
 
 The column at `x` lists the soils a vertical meets, from the top down. On a vertical boundary it is the column just right of the boundary; at the right end of the model the one just left of it.
 
-The total vertical stress at a point is the weight of the column above it: the unsaturated unit weight above the phreatic line and the saturated one below it. It is zero at and above the surface. Free water on the surface and loads are not part of it yet. Nothing is extrapolated: a point outside the model, below its base or outside the phreatic line gives an error.
+The total vertical stress at a point is the weight of the column above it: the unsaturated unit weight above the phreatic line and the saturated one below it. It is zero at and above the surface. Free water on the surface is added per slice, see [Water](water.md); loads are not part of it yet. Nothing is extrapolated: a point outside the model, below its base or outside the phreatic line gives an error.
 
 A point on the boundary between two polygons belongs to the upper polygon.
 
@@ -58,8 +58,9 @@ A slip plane may touch the base of the model.
 
 Slice boundaries are placed at:
 
-- every vertex of the geometry, of the phreatic line and of a polyline slip plane;
-- every crossing of the slip plane with a polygon edge or with the phreatic line;
+- every vertex of the geometry, of the phreatic line, of the reference lines and their head lines, and of a polyline slip plane;
+- every crossing of the slip plane with a polygon edge, the phreatic line or a reference line;
+- every point where the phreatic line crosses the surface;
 - every x the caller adds (load edges).
 
 Slices wider than the maximum width are divided into equal parts. Boundaries closer than 1e-6 m to each other are merged.
@@ -71,7 +72,8 @@ The base of a slice is the straight line between its two end points on the slip 
 | Base angle `alpha` | `atan2(y_right - y_left, width)`: positive when the base rises towards +x, whatever the direction of sliding |
 | Weight | Unit weight times the exact area of each polygon inside the slice and above the base, split at the phreatic line |
 | Line of action of the weight | First moment of those areas over the weight |
-| Total vertical stress | Weight of the soil column above the middle of the base |
+| Total vertical stress | Weight of the soil column above the middle of the base, plus the free water on it |
+| Pore pressure | At the middle of the base |
 | Soil | The soil at the middle of the base |
 
 Because the base of a slice of a circle is the chord, the slices together miss the slivers between the chords and the arc. The tests use this: the sum of the slice weights plus the weight of the slivers (a closed form per slice) equals the weight of the circular segment to 1e-10 kN/m. With slices of 0.05 m on a circle of 5 m radius the missing weight is below 0.01 % of the total.

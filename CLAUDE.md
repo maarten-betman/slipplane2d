@@ -10,7 +10,7 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 and WP1 are done (workspace, geometry, slices). No
+**Status:** WP0 to WP2 are done (workspace, geometry, slices, water). No
 factor of safety is computed yet; see "Current state" in `PLAN.md`.
 
 ## Commands
@@ -33,16 +33,20 @@ Cargo workspace, as isotache1d.
   - `src/slip.rs`     slip planes: circle or polyline
   - `src/slice.rs`    where a slip plane cuts the soil (`sliding_range`) and
     the slices above it (`slices`)
+  - `src/water.rs`    phreatic line, reference lines with heads, free
+    water, `Field` on verticals and pore pressure from it
   - `src/error.rs`    `Error::{InvalidInput, Rejected}`, the reasons to
     reject a slip plane (`Reject`) and the validation helpers
   - `tests/`          geometry and slices against plane geometry and hand
-    calculations (`geometry.rs`, `slices.rs`), one test per validation rule
+    calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
+    (`water.rs`, with Archimedes on the sliding body), one test per validation rule
     and per reason to reject (`validation.rs`)
 - `crates/cli` (`slipplane-cli`, binary `slipplane`): a stub until WP5;
   serde, toml and clap will live here
 - `.github/workflows/rust.yml`: tests and clippy on pull requests and on
   pushes to main
 - `docs/theory/geometry.md`: the rules of geometry and slices;
+  `docs/theory/water.md`: pore pressure and free water;
   `docs/guide/limitations.md`: what the package does not do
 
 Planned, not there yet:
@@ -64,7 +68,7 @@ nowhere else.
 
 ## Numerical conventions that must not change silently
 
-Conventions 1, 3, 6 and 7 are fixed (WP1). The others are fixed in the
+Conventions 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -89,13 +93,18 @@ and tested.
 4. **Tension and negative effective stress.** Which quantity is clamped,
    and at what value; steep negative base angles in Bishop. Reported per
    slice when it happens. (WP4)
-5. **Interpolation of fields.** First along the vertical between cell
-   centres, then in x between verticals. No extrapolation. (WP2, WP7)
+5. **Interpolation of fields.** First along the two verticals next to the
+   point, between the points of each vertical (cell centres), then in x
+   between the verticals (`Field::value`). No extrapolation: outside the
+   verticals, or above the highest or below the lowest point of either
+   vertical, there is no value, and a pore pressure asked there in a soil
+   the field covers is an error.
 6. **Total vertical stress at a point.** The weight of the soil column
    above it on the geometry of the stage: unsaturated unit weight above
    the phreatic line, saturated below, zero above the surface
-   (`Geometry::total_vertical_stress`). Free water (WP2) and spread loads
-   (WP10) are added to it. On a vertical boundary the column just right
+   (`Geometry::total_vertical_stress`), plus `GAMMA_W` times the depth of
+   free water above it (`Slice::sigma_v`). Spread loads (WP10) are added
+   to it. On a vertical boundary the column just right
    of it counts.
 7. **Rejected, never repaired.** A slip plane is rejected (`Reject`) when
    it cuts off no soil, cuts off more than one body (it comes out at the
@@ -113,6 +122,16 @@ and tested.
 9. **Seeds.** A seed gives the same slip plane and the same Monte Carlo
    result on any number of threads. All random numbers are drawn up front
    in a fixed order.
+10. **Pore pressure from heads.** Along a vertical the head is piecewise
+    linear in elevation: the phreatic level at the phreatic line,
+    `head_above` and `head_below` at a reference line, constant below the
+    lowest line; `u = GAMMA_W * (head - y)`. Zero above the phreatic line
+    and wherever it comes out negative, unless suction is on. A reference
+    line at or above the phreatic level at an x is not used there. A
+    pore pressure field is the full pore pressure and replaces this
+    inside the soils it covers; the phreatic line still sets unit weights
+    and free water. Free water acts normal to the surface, and on a
+    vertical step it acts on the slice at the high side.
 
 ## Rules for changes
 

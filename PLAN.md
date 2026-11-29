@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0 and WP1.
+Done: WP0, WP1 and WP2.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -22,7 +22,13 @@ Done: WP0 and WP1.
   weights; the rest of the water model is WP2. G4 (slip direction) belongs
   to the methods and is fixed in WP4, see convention 1 in `CLAUDE.md`.
 
-Next: WP2 (water).
+- WP2: water (W1, W2, W4, W5): phreatic line, reference lines with a
+  head on each side, suction, free water as forces on the slices, a
+  `Field` on verticals and pore pressure from it in chosen soils. The
+  tier 1 check "equal water on both sides leaves F unchanged" needs
+  Bishop and comes with WP4.
+
+Next: WP3 (strength and state).
 
 Notes for later work packages:
 
@@ -32,6 +38,12 @@ Notes for later work packages:
 - `Geometry::column` and the clipping in `slices` go through all polygons
   for every slice. Measure against N10 in WP4 and add a spatial index if
   needed.
+- The interpolation between reference lines is our own reading of W1.
+  Check it against the D-Stability manual (section 5.1) in WP12.
+- `Field::value` needs both neighbouring verticals to reach the elevation
+  of the point. Settled verticals of isotache1d have different tops and
+  bases, so WP7 has to give the field points on the layer boundaries, or
+  the rule needs a second look there.
 - The documentation site (Zensical, as isotache1d) is not set up; the
   pages in `docs/` are plain Markdown until then.
 

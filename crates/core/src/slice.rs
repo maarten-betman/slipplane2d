@@ -1,14 +1,16 @@
 //! Slices of the body between a slip plane and the surface.
 //!
 //! Slice boundaries fall on every vertex of the geometry, of the phreatic
-//! line and of the slip plane, on every crossing of the slip plane with a
-//! polygon edge or the phreatic line, and on the x given by the caller
-//! (load edges); wider slices are divided into equal parts. Inside a slice
+//! line, of the reference lines and of the slip plane, on every crossing of
+//! the slip plane with a polygon edge, the phreatic line or a reference
+//! line, where the phreatic line crosses the surface, and on the x given by
+//! the caller (load edges); wider slices are divided into equal parts. Inside a slice
 //! the base is the straight line between its two end points on the slip
 //! plane (the chord of a circle), and all quantities belong to that base.
 
 use crate::error::{positive, require, Error, Reject};
-use crate::geometry::{area_moment, clip, sort_dedup, Geometry, Point, Polyline, TOL, TOL_GAP};
+use crate::geometry::{area_moment, clip, proper_crossing, sort_dedup, Geometry, Point, GAMMA_W, TOL, TOL_GAP};
+use crate::water::Water;
 use crate::slip::SlipPlane;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,8 +36,21 @@ pub struct Slice {
     /// x of the line of action of the weight
     pub x_weight: f64,
     /// Total vertical stress at the middle of the base [kPa]: the weight
-    /// of the soil column above that point.
+    /// of the soil column above that point plus the free water on it.
     pub sigma_v: f64,
+    /// pore pressure at the middle of the base [kPa]
+    pub u: f64,
+    /// Free water on the slice: the pressure normal to the surface, as a
+    /// vertical force, positive downwards [kN/m], and a horizontal force,
+    /// positive towards +x [kN/m]. The horizontal force includes the water
+    /// against a vertical step of the surface at a side of the slice; the
+    /// step belongs to the slice on its high side.
+    pub water_v: f64,
+    pub water_h: f64,
+    /// Moments of those forces about the origin, to place them: the sum of
+    /// vertical force times x, and of horizontal force times y [kN].
+    pub water_vx: f64,
+    pub water_hy: f64,
     /// polygon and soil at the middle of the base
     pub polygon: usize,
     pub soil: usize,
@@ -123,19 +138,21 @@ pub fn sliding_range(geometry: &Geometry, plane: &SlipPlane) -> Result<(f64, f64
 
 /// The slices of the body above `plane`, from left to right.
 ///
-/// `phreatic`: soil below it has its saturated unit weight; `None` means
-/// no water, all soil unsaturated. It must reach over the whole body.
+/// `water`: soil below the phreatic line has its saturated unit weight;
+/// `None` means no water, all soil unsaturated and no pore pressure. The
+/// phreatic line must reach over the whole body.
 /// `max_width`: largest slice width [m]. `extra_x`: more slice boundaries,
 /// such as load edges; those outside the body are ignored.
 pub fn slices(
     geometry: &Geometry,
     plane: &SlipPlane,
-    phreatic: Option<&Polyline>,
+    water: Option<&Water>,
     max_width: f64,
     extra_x: &[f64],
 ) -> Result<Vec<Slice>, Error> {
     require(positive(max_width), || format!("the maximum slice width must be positive, got {max_width}"))?;
     let (a, b) = sliding_range(geometry, plane)?;
+    let phreatic = water.map(Water::phreatic);
     if let Some(line) = phreatic {
         require(line.x_min() <= a && line.x_max() >= b, || {
             format!(
@@ -161,6 +178,20 @@ pub fn slices(
     if let Some(line) = phreatic {
         xs.extend(line.points().iter().map(|p| p.x));
         for w in line.points().windows(2) {
+            plane.crossings(w[0], w[1], &mut xs);
+            // where the free water starts and ends
+            for s in geometry.surface().windows(2) {
+                if let Some(p) = proper_crossing(w[0], w[1], s[0], s[1]) {
+                    xs.push(p.x);
+                }
+            }
+        }
+    }
+    for r in water.map_or(&[][..], Water::reference_lines) {
+        for line in [&r.line, &r.head_above, &r.head_below] {
+            xs.extend(line.points().iter().map(|p| p.x));
+        }
+        for w in r.line.points().windows(2) {
             plane.crossings(w[0], w[1], &mut xs);
         }
     }
@@ -192,7 +223,7 @@ pub fn slices(
         let width = xr - xl;
         let x_mid = 0.5 * (xl + xr);
         let base_mid = 0.5 * (yl + yr);
-        let water = match phreatic {
+        let levels = match phreatic {
             Some(line) => Some((line.y_at(xl).ok_or_else(leaves)?, line.y_at(xr).ok_or_else(leaves)?)),
             None => None,
         };
@@ -212,7 +243,7 @@ pub fn slices(
                 continue;
             }
             // and of that, the part below the phreatic line
-            let (area_wet, m_wet) = match water {
+            let (area_wet, m_wet) = match levels {
                 Some((wl, wr)) => {
                     clip(&body, wr - wl, -width, width * wl - (wr - wl) * xl, &mut wet);
                     area_moment(&wet)
@@ -225,6 +256,49 @@ pub fn slices(
         }
 
         let polygon = geometry.polygon_at(x_mid, base_mid).ok_or_else(leaves)?;
+        let soil = geometry.polygons()[polygon].soil;
+        let top_mid = geometry.surface_y(x_mid).ok_or_else(leaves)?;
+        let mut sigma_v = geometry.total_vertical_stress(x_mid, base_mid, phreatic)?;
+        let (mut u, mut water_v, mut water_h, mut water_vx, mut water_hy) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        if let (Some(water), Some((wl, wr))) = (water, levels) {
+            u = water.pressure_in(Some(soil), x_mid, base_mid)?;
+            sigma_v += GAMMA_W * (0.5 * (wl + wr) - top_mid).max(0.0);
+            // Free water on the top. The surface and the phreatic line are
+            // straight inside a slice and do not cross, so the depth is
+            // linear. The top at the sides is taken from inside the slice,
+            // which avoids the two values at a vertical step.
+            let rise = geometry.surface_y(xl + 0.75 * width).ok_or_else(leaves)?
+                - geometry.surface_y(xl + 0.25 * width).ok_or_else(leaves)?;
+            let (tl, tr) = (top_mid - rise, top_mid + rise);
+            let (dl, dr) = ((wl - tl).max(0.0), (wr - tr).max(0.0));
+            if dl + dr > 0.0 {
+                // point of action: the centroid of the pressure trapezium
+                let t = (dl + 2.0 * dr) / (3.0 * (dl + dr));
+                let p = GAMMA_W * 0.5 * (dl + dr);
+                water_v = p * width;
+                water_vx = water_v * (xl + t * width);
+                water_h = p * (tr - tl);
+                water_hy = water_h * (tl + t * (tr - tl));
+            }
+            // Water against a vertical step at a side: on the part of the
+            // face above the slip plane, if this slice is the high side.
+            for (x, level, base, this_is_left) in [(xl, wl, yl, false), (xr, wr, yr, true)] {
+                let Some((left, right)) = geometry.surface_step(x) else { continue };
+                let high_is_left = left > right;
+                if high_is_left != this_is_left {
+                    continue;
+                }
+                let lo = left.min(right).max(base);
+                let hi = left.max(right).min(level);
+                if hi > lo {
+                    let force = GAMMA_W * 0.5 * ((level - lo).powi(2) - (level - hi).powi(2));
+                    let moment = GAMMA_W * (level * 0.5 * (hi * hi - lo * lo) - (hi.powi(3) - lo.powi(3)) / 3.0);
+                    let sign = if high_is_left { -1.0 } else { 1.0 };
+                    water_h += sign * force;
+                    water_hy += sign * moment;
+                }
+            }
+        }
         out.push(Slice {
             x_left: xl,
             x_right: xr,
@@ -232,15 +306,20 @@ pub fn slices(
             base_right: yr,
             x_mid,
             base_mid,
-            top_mid: geometry.surface_y(x_mid).ok_or_else(leaves)?,
+            top_mid,
             width,
             base_length: width.hypot(yr - yl),
             alpha: (yr - yl).atan2(width),
             weight,
             x_weight: if weight > 0.0 { moment / weight } else { x_mid },
-            sigma_v: geometry.total_vertical_stress(x_mid, base_mid, phreatic)?,
+            sigma_v,
+            u,
+            water_v,
+            water_h,
+            water_vx,
+            water_hy,
             polygon,
-            soil: geometry.polygons()[polygon].soil,
+            soil,
         });
     }
     Ok(out)

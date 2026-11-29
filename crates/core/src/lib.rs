@@ -5,6 +5,8 @@
 //!   stress at a point
 //! - `slip`:     slip planes: a circle or a polyline
 //! - `slice`:    slices of the body above a slip plane
+//! - `water`:    phreatic line, reference lines with heads, free water, pore
+//!   pressure from a field on verticals
 //! - `error`:    the error type; nothing here panics on user input
 //!
 //! Units: m, kPa, kN/m3. `x` is horizontal, elevation `y` is positive
@@ -14,8 +16,10 @@ pub mod error;
 pub mod geometry;
 pub mod slice;
 pub mod slip;
+pub mod water;
 
 pub use error::{Error, Reject};
 pub use geometry::{ColumnPart, Geometry, Layer, Point, Polygon, Polyline, Soil, GAMMA_W, TOL, TOL_GAP};
 pub use slice::{slices, sliding_range, Slice};
 pub use slip::{Circle, SlipPlane};
+pub use water::{Field, ReferenceLine, Water};

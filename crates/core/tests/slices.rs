@@ -2,7 +2,7 @@
 //! the slices of a triangle, a trapezium and a circular segment, against
 //! plane geometry. Tolerances are those of the arithmetic.
 
-use slipplane2d::{slices, sliding_range, Geometry, Polygon, Polyline, Slice, SlipPlane, Soil};
+use slipplane2d::{slices, sliding_range, Geometry, Polygon, Polyline, Slice, SlipPlane, Soil, Water};
 
 fn soil(name: &str, gamma_unsat: f64, gamma_sat: f64) -> Soil {
     Soil { name: name.into(), gamma_unsat, gamma_sat }
@@ -110,7 +110,7 @@ fn slice_boundaries() {
     let g = two_layers();
     let water = Polyline::new("phreatic", &[(0.0, 8.0), (21.0, 8.0), (40.0, 8.0)]).unwrap();
     let plane = SlipPlane::circle(20.0, 13.0, 8.0).unwrap();
-    let s = slices(&g, &plane, Some(&water), 100.0, &[17.3, 99.0, -5.0]).unwrap();
+    let s = slices(&g, &plane, Some(&Water::new(water.clone())), 100.0, &[17.3, 99.0, -5.0]).unwrap();
     let got: Vec<f64> = s.iter().map(|s| s.x_left).chain([s[s.len() - 1].x_right]).collect();
     // ends on the surface (dy 3), phreatic line (dy 5), layer boundary (dy 7),
     // the extra x inside the body, the vertex of the phreatic line
@@ -130,7 +130,7 @@ fn slice_boundaries() {
         assert!((g - w).abs() < 1e-9, "{got:?} against {want:?}");
     }
     // a maximum width divides the rest into equal parts, none wider
-    let s = slices(&g, &plane, Some(&water), 0.5, &[17.3]).unwrap();
+    let s = slices(&g, &plane, Some(&Water::new(water.clone())), 0.5, &[17.3]).unwrap();
     assert!(s.iter().all(|s| s.width <= 0.5 + 1e-12));
     for w in &want {
         assert!(s.iter().any(|s| (s.x_left - w).abs() < 1e-9 || (s.x_right - w).abs() < 1e-9), "boundary {w} kept");
@@ -148,7 +148,7 @@ fn two_layers_with_water() {
     // clay above water, clay below water, sand, each a difference of segments
     let exact = 14.0 * (segment(r, 3.0) - segment(r, 5.0)) + 16.0 * (segment(r, 5.0) - segment(r, 7.0)) + 20.0 * segment(r, 7.0);
     for width in [50.0, 1.0, 0.1] {
-        let s = slices(&g, &plane, Some(&water), width, &[]).unwrap();
+        let s = slices(&g, &plane, Some(&Water::new(water.clone())), width, &[]).unwrap();
         let (w, x) = total(&s);
         // The arc of a slice does not cross a boundary, so its sliver lies
         // in one soil, on one side of the water: those at the arc.
@@ -203,7 +203,7 @@ fn sloping_water_and_sloping_layers() {
         })
         .sum();
     for width in [50.0, 0.3] {
-        let s = slices(&g, &plane, Some(&water), width, &[]).unwrap();
+        let s = slices(&g, &plane, Some(&Water::new(water.clone())), width, &[]).unwrap();
         let (w, _) = total(&s);
         assert!((w - reference).abs() < 1e-6 * reference, "width {width}: {w} against {reference}");
     }

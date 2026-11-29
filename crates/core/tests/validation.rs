@@ -1,6 +1,6 @@
 //! One test per validation rule, and per reason to reject a slip plane.
 
-use slipplane2d::{slices, sliding_range, Error, Geometry, Layer, Polygon, Polyline, Reject, SlipPlane, Soil};
+use slipplane2d::{slices, sliding_range, Error, Geometry, Layer, Polygon, Polyline, Reject, SlipPlane, Soil, Water};
 
 fn soil(name: &str) -> Soil {
     Soil { name: name.into(), gamma_unsat: 15.0, gamma_sat: 17.0 }
@@ -197,7 +197,7 @@ fn slice_width_must_be_positive() {
 fn phreatic_line_must_reach_over_the_slip_plane() {
     let plane = SlipPlane::circle(20.0, 13.0, 5.0).unwrap();
     let short = Polyline::new("phreatic", &[(0.0, 8.0), (20.0, 8.0)]).unwrap();
-    assert!(invalid(slices(&block(), &plane, Some(&short), 1.0, &[])).contains("phreatic line"));
+    assert!(invalid(slices(&block(), &plane, Some(&Water::new(short.clone())), 1.0, &[])).contains("phreatic line"));
     assert!(invalid(block().total_vertical_stress(30.0, 5.0, Some(&short))).contains("phreatic line"));
 }
 
@@ -268,4 +268,56 @@ fn slip_plane_that_does_not_end_on_the_surface() {
     assert_eq!(rejected(&SlipPlane::polyline(&[(5.0, 10.0), (10.0, 5.0), (15.0, 11.0)]).unwrap()), Reject::EndsNotOnSurface);
     // a circle with its centre below the surface: the lower half ends in the soil
     assert_eq!(rejected(&SlipPlane::circle(20.0, 8.0, 5.0).unwrap()), Reject::EndsNotOnSurface);
+}
+
+#[test]
+fn field_rules() {
+    use slipplane2d::Field;
+    let v = || vec![(1.0, 0.0), (0.0, 1.0)];
+    assert!(invalid(Field::new("u", vec![], vec![])).contains("at least one vertical"));
+    assert!(invalid(Field::new("u", vec![0.0, 1.0], vec![v()])).contains("2 x-positions for 1 verticals"));
+    assert!(invalid(Field::new("u", vec![f64::NAN], vec![v()])).contains("not finite"));
+    assert!(invalid(Field::new("u", vec![1.0, 1.0], vec![v(), v()])).contains("x must increase"));
+    assert!(invalid(Field::new("u", vec![0.0], vec![vec![]])).contains("no values"));
+    assert!(invalid(Field::new("u", vec![0.0], vec![vec![(1.0, f64::INFINITY)]])).contains("not finite"));
+    assert!(invalid(Field::new("u", vec![0.0], vec![vec![(0.0, 1.0), (1.0, 2.0)]])).contains("elevation must decrease"));
+    assert!(invalid(Field::new("u", vec![0.0], vec![vec![(0.0, 1.0), (0.0, 2.0)]])).contains("elevation must decrease"));
+}
+
+#[test]
+fn reference_lines_must_not_cross() {
+    use slipplane2d::ReferenceLine;
+    let flat = |y: f64| Polyline::new("line", &[(0.0, y), (40.0, y)]).unwrap();
+    let dipping = Polyline::new("line", &[(0.0, 6.0), (40.0, 2.0)]).unwrap();
+    let w = Water::new(flat(8.0));
+    // given bottom up
+    let lines = vec![ReferenceLine::new(flat(2.0), flat(8.0)), ReferenceLine::new(flat(5.0), flat(8.0))];
+    assert!(invalid(w.clone().with_reference_lines(lines)).contains("must not cross"));
+    // crossing at x = 20
+    let lines = vec![ReferenceLine::new(flat(4.0), flat(8.0)), ReferenceLine::new(dipping.clone(), flat(8.0))];
+    assert!(invalid(w.clone().with_reference_lines(lines)).contains("must not cross"));
+    // touching is accepted
+    let lines = vec![ReferenceLine::new(flat(6.0), flat(8.0)), ReferenceLine::new(dipping, flat(8.0))];
+    assert!(w.with_reference_lines(lines).is_ok());
+}
+
+#[test]
+fn water_lines_must_reach_the_point() {
+    use slipplane2d::ReferenceLine;
+    let line = |x0: f64, x1: f64, y: f64| Polyline::new("line", &[(x0, y), (x1, y)]).unwrap();
+    let w = Water::new(line(0.0, 40.0, 8.0));
+    assert!(invalid(w.pressure_from_heads(41.0, 5.0)).contains("the phreatic line"));
+    assert!(invalid(w.free_water_pressure(&block(), 41.0)).contains("outside the model"));
+    let short = w.clone().with_reference_lines(vec![ReferenceLine::new(line(0.0, 20.0, 5.0), line(0.0, 40.0, 8.0))]).unwrap();
+    assert!(invalid(short.pressure_from_heads(30.0, 3.0)).contains("reference line 0"));
+    assert!(short.pressure_from_heads(10.0, 3.0).is_ok());
+    let r = ReferenceLine { line: line(0.0, 40.0, 5.0), head_above: line(0.0, 20.0, 8.0), head_below: line(0.0, 40.0, 8.0) };
+    let w1 = w.clone().with_reference_lines(vec![r]).unwrap();
+    assert!(invalid(w1.pressure_from_heads(30.0, 6.0)).contains("the head above reference line 0"));
+    let r = ReferenceLine { line: line(0.0, 40.0, 5.0), head_above: line(0.0, 40.0, 8.0), head_below: line(0.0, 20.0, 8.0) };
+    let w2 = w.with_reference_lines(vec![r]).unwrap();
+    assert!(invalid(w2.pressure_from_heads(30.0, 3.0)).contains("the head below reference line 0"));
+    // the slices pass the error on
+    let plane = SlipPlane::circle(25.0, 13.0, 9.0).unwrap();
+    assert!(invalid(slices(&block(), &plane, Some(&w2), 1.0, &[])).contains("the head below reference line 0"));
 }
