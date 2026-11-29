@@ -1,0 +1,65 @@
+//! Errors returned by the model. Nothing in this crate panics on user input.
+
+use std::fmt;
+
+/// Why a slip plane was not computed. A rejected slip plane is never
+/// repaired; a search skips it and counts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reject {
+    /// The slip plane does not pass below the surface anywhere.
+    NoSoil,
+    /// The slip plane leaves the model through a side or through the base.
+    LeavesModel,
+    /// The slip plane comes out at the surface and goes in again, so it
+    /// cuts off more than one body.
+    CutsSurface,
+    /// The slip plane does not start and end on the surface: a polyline
+    /// with an end above or below it, or a circle so deep that its lower
+    /// half ends inside the soil.
+    EndsNotOnSurface,
+}
+
+impl fmt::Display for Reject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Reject::NoSoil => "it does not pass below the surface",
+            Reject::LeavesModel => "it leaves the model through a side or the base",
+            Reject::CutsSurface => "it crosses the surface more than twice",
+            Reject::EndsNotOnSurface => "it does not start and end on the surface",
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Error {
+    /// The input is outside what the model accepts. The message names the
+    /// item and the rule it breaks.
+    InvalidInput(String),
+    /// The slip plane cannot be computed on this geometry.
+    Rejected(Reject),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
+            Error::Rejected(why) => write!(f, "slip plane rejected: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// `Err(InvalidInput)` unless `ok`. The message is only built on failure.
+pub(crate) fn require(ok: bool, msg: impl FnOnce() -> String) -> Result<(), Error> {
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::InvalidInput(msg()))
+    }
+}
+
+/// Finite and strictly positive. NaN fails.
+pub(crate) fn positive(v: f64) -> bool {
+    v.is_finite() && v > 0.0
+}

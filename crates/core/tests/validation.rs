@@ -1,0 +1,271 @@
+//! One test per validation rule, and per reason to reject a slip plane.
+
+use slipplane2d::{slices, sliding_range, Error, Geometry, Layer, Polygon, Polyline, Reject, SlipPlane, Soil};
+
+fn soil(name: &str) -> Soil {
+    Soil { name: name.into(), gamma_unsat: 15.0, gamma_sat: 17.0 }
+}
+
+const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+
+/// The message of the `InvalidInput` that `Geometry::new` must return.
+fn refused(soils: Vec<Soil>, polygons: Vec<Polygon>) -> String {
+    invalid(Geometry::new(soils, polygons))
+}
+
+fn invalid<T: std::fmt::Debug>(r: Result<T, Error>) -> String {
+    match r {
+        Err(Error::InvalidInput(msg)) => msg,
+        other => panic!("expected InvalidInput, got {other:?}"),
+    }
+}
+
+fn one(points: &[(f64, f64)]) -> String {
+    refused(vec![soil("clay")], vec![Polygon::new(0, points)])
+}
+
+fn block() -> Geometry {
+    Geometry::new(vec![soil("clay")], vec![Polygon::new(0, &[(0.0, 0.0), (40.0, 0.0), (40.0, 10.0), (0.0, 10.0)])]).unwrap()
+}
+
+#[test]
+fn no_soils() {
+    assert!(refused(vec![], vec![Polygon::new(0, &SQUARE)]).contains("no soils"));
+}
+
+#[test]
+fn soil_without_a_name() {
+    assert!(refused(vec![soil(" ")], vec![Polygon::new(0, &SQUARE)]).contains("no name"));
+}
+
+#[test]
+fn soil_given_twice() {
+    assert!(refused(vec![soil("clay"), soil("clay")], vec![Polygon::new(0, &SQUARE)]).contains("given twice"));
+}
+
+#[test]
+fn unit_weights_must_be_positive() {
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let s = Soil { gamma_unsat: bad, ..soil("clay") };
+        assert!(refused(vec![s], vec![Polygon::new(0, &SQUARE)]).contains("gamma_unsat"));
+        let s = Soil { gamma_sat: bad, ..soil("clay") };
+        assert!(refused(vec![s], vec![Polygon::new(0, &SQUARE)]).contains("gamma_sat"));
+    }
+}
+
+#[test]
+fn no_polygons() {
+    assert!(refused(vec![soil("clay")], vec![]).contains("no polygons"));
+}
+
+#[test]
+fn polygon_with_a_soil_that_does_not_exist() {
+    assert!(refused(vec![soil("clay")], vec![Polygon::new(1, &SQUARE)]).contains("soil index 1"));
+}
+
+#[test]
+fn polygon_with_fewer_than_three_points() {
+    assert!(one(&[(0.0, 0.0), (10.0, 0.0)]).contains("at least 3 points"));
+    // the closing point does not count
+    assert!(one(&[(0.0, 0.0), (10.0, 0.0), (0.0, 0.0)]).contains("at least 3 points"));
+}
+
+#[test]
+fn polygon_with_a_point_that_is_not_finite() {
+    assert!(one(&[(0.0, 0.0), (10.0, f64::NAN), (10.0, 10.0)]).contains("not finite"));
+    assert!(one(&[(0.0, 0.0), (f64::INFINITY, 0.0), (10.0, 10.0)]).contains("not finite"));
+}
+
+#[test]
+fn polygon_with_a_repeated_point() {
+    assert!(one(&[(0.0, 0.0), (10.0, 0.0), (10.0, 0.0), (10.0, 10.0)]).contains("same point"));
+}
+
+#[test]
+fn polygon_without_area() {
+    // smaller than the tolerances can tell apart
+    assert!(one(&[(0.0, 0.0), (1e-4, 0.0), (0.0, 1e-8)]).contains("no area"));
+    // three points on a line are caught earlier, as an edge that runs back
+    assert!(one(&[(0.0, 0.0), (5.0, 0.0), (10.0, 0.0)]).contains("run back"));
+}
+
+#[test]
+fn polygon_that_crosses_itself() {
+    // a bow tie
+    assert!(one(&[(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)]).contains("crosses or touches itself"));
+    // a vertex on another edge
+    assert!(one(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (5.0, 0.0), (0.0, 10.0)]).contains("crosses or touches itself"));
+}
+
+#[test]
+fn polygon_with_an_edge_that_runs_back() {
+    assert!(one(&[(0.0, 0.0), (10.0, 0.0), (4.0, 0.0), (4.0, 10.0)]).contains("run back"));
+}
+
+#[test]
+fn polygons_that_overlap() {
+    let msg = refused(
+        vec![soil("clay")],
+        vec![Polygon::new(0, &SQUARE), Polygon::new(0, &[(5.0, 5.0), (15.0, 5.0), (15.0, 15.0), (5.0, 15.0)])],
+    );
+    assert!(msg.contains("overlap"), "{msg}");
+    // one inside the other
+    let msg = refused(
+        vec![soil("clay")],
+        vec![Polygon::new(0, &SQUARE), Polygon::new(0, &[(2.0, 2.0), (4.0, 2.0), (4.0, 4.0), (2.0, 4.0)])],
+    );
+    assert!(msg.contains("overlap"), "{msg}");
+    // a wedge of 1 mm at one end
+    let msg = refused(
+        vec![soil("clay")],
+        vec![
+            Polygon::new(0, &[(0.0, 0.0), (10.0, 0.0), (10.0, 5.0), (0.0, 5.0)]),
+            Polygon::new(0, &[(0.0, 5.0), (10.0, 4.999), (10.0, 10.0), (0.0, 10.0)]),
+        ],
+    );
+    assert!(msg.contains("overlap"), "{msg}");
+}
+
+#[test]
+fn gap_between_polygons() {
+    // a layer is missing between y = 4 and y = 5
+    let msg = refused(
+        vec![soil("clay")],
+        vec![
+            Polygon::new(0, &[(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (0.0, 4.0)]),
+            Polygon::new(0, &[(0.0, 5.0), (10.0, 5.0), (10.0, 10.0), (0.0, 10.0)]),
+        ],
+    );
+    assert!(msg.contains("gap between polygons 0 and 1"), "{msg}");
+    // nothing between x = 10 and x = 12
+    let msg = refused(
+        vec![soil("clay")],
+        vec![Polygon::new(0, &SQUARE), Polygon::new(0, &[(12.0, 0.0), (20.0, 0.0), (20.0, 10.0), (12.0, 10.0)])],
+    );
+    assert!(msg.contains("no soil at x = 11"), "{msg}");
+}
+
+#[test]
+fn surface_that_folds_back() {
+    // an overhang: the surface is met three times by a vertical at x = 11
+    let msg = one(&[(0.0, 0.0), (20.0, 0.0), (20.0, 4.0), (10.0, 4.0), (12.0, 8.0), (0.0, 8.0)]);
+    assert!(msg.contains("folds back"), "{msg}");
+}
+
+#[test]
+fn polyline_rules() {
+    assert!(invalid(Polyline::new("phreatic", &[(0.0, 1.0)])).contains("at least 2 points"));
+    assert!(invalid(Polyline::new("phreatic", &[(0.0, 1.0), (f64::NAN, 1.0)])).contains("not finite"));
+    assert!(invalid(Polyline::new("phreatic", &[(0.0, 1.0), (0.0, 2.0)])).contains("x must increase"));
+    assert!(invalid(Polyline::new("phreatic", &[(0.0, 1.0), (5.0, 2.0), (4.0, 2.0)])).contains("x must increase"));
+    // the name is in the message
+    assert!(invalid(Polyline::new("phreatic", &[])).starts_with("phreatic"));
+    // no extrapolation
+    let p = Polyline::new("phreatic", &[(0.0, 1.0), (10.0, 2.0)]).unwrap();
+    assert_eq!((p.y_at(-0.1), p.y_at(10.1), p.y_at(5.0)), (None, None, Some(1.5)));
+}
+
+#[test]
+fn layers_rules() {
+    let surface = Polyline::new("surface", &[(0.0, 0.0), (10.0, 0.0)]).unwrap();
+    let base = |y: f64| Polyline::new("base", &[(0.0, y), (10.0, y)]).unwrap();
+    assert!(invalid(Geometry::from_layers(vec![soil("clay")], &surface, &[])).contains("no layers"));
+    let msg = invalid(Geometry::from_layers(vec![soil("clay")], &surface, &[Layer { soil: 3, base: base(-1.0) }]));
+    assert!(msg.contains("soil index 3"), "{msg}");
+    // a base at or above the surface leaves no soil
+    let msg = invalid(Geometry::from_layers(vec![soil("clay")], &surface, &[Layer { soil: 0, base: base(1.0) }]));
+    assert!(msg.contains("pinched out"), "{msg}");
+}
+
+#[test]
+fn slip_plane_rules() {
+    assert!(invalid(SlipPlane::circle(0.0, 0.0, 0.0)).contains("radius"));
+    assert!(invalid(SlipPlane::circle(0.0, 0.0, f64::NAN)).contains("radius"));
+    assert!(invalid(SlipPlane::circle(f64::NAN, 0.0, 1.0)).contains("centre"));
+    assert!(invalid(SlipPlane::polyline(&[(0.0, 0.0)])).contains("slip plane"));
+}
+
+#[test]
+fn slice_width_must_be_positive() {
+    let plane = SlipPlane::circle(20.0, 13.0, 5.0).unwrap();
+    for bad in [0.0, -1.0, f64::NAN] {
+        assert!(invalid(slices(&block(), &plane, None, bad, &[])).contains("slice width"));
+    }
+}
+
+#[test]
+fn phreatic_line_must_reach_over_the_slip_plane() {
+    let plane = SlipPlane::circle(20.0, 13.0, 5.0).unwrap();
+    let short = Polyline::new("phreatic", &[(0.0, 8.0), (20.0, 8.0)]).unwrap();
+    assert!(invalid(slices(&block(), &plane, Some(&short), 1.0, &[])).contains("phreatic line"));
+    assert!(invalid(block().total_vertical_stress(30.0, 5.0, Some(&short))).contains("phreatic line"));
+}
+
+#[test]
+fn stress_outside_the_model() {
+    assert!(invalid(block().total_vertical_stress(-1.0, 5.0, None)).contains("outside the model"));
+    assert!(invalid(block().total_vertical_stress(5.0, -1.0, None)).contains("below the base"));
+    assert!(invalid(block().total_vertical_stress(f64::NAN, 5.0, None)).contains("outside the model"));
+}
+
+fn rejected(plane: &SlipPlane) -> Reject {
+    let g = block();
+    let by_slices = slices(&g, plane, None, 1.0, &[]);
+    match sliding_range(&g, plane) {
+        Err(Error::Rejected(why)) => {
+            assert_eq!(by_slices, Err(Error::Rejected(why)));
+            why
+        }
+        other => panic!("expected a rejection, got {other:?}"),
+    }
+}
+
+#[test]
+fn slip_plane_above_the_surface() {
+    assert_eq!(rejected(&SlipPlane::circle(20.0, 20.0, 5.0).unwrap()), Reject::NoSoil);
+    assert_eq!(rejected(&SlipPlane::circle(100.0, 13.0, 5.0).unwrap()), Reject::NoSoil);
+    assert_eq!(rejected(&SlipPlane::polyline(&[(5.0, 11.0), (10.0, 12.0)]).unwrap()), Reject::NoSoil);
+}
+
+#[test]
+fn slip_plane_through_a_side_of_the_model() {
+    assert_eq!(rejected(&SlipPlane::circle(2.0, 13.0, 5.0).unwrap()), Reject::LeavesModel);
+    assert_eq!(rejected(&SlipPlane::circle(38.0, 13.0, 5.0).unwrap()), Reject::LeavesModel);
+}
+
+#[test]
+fn slip_plane_through_the_base_of_the_model() {
+    assert_eq!(rejected(&SlipPlane::circle(20.0, 13.0, 14.0).unwrap()), Reject::LeavesModel);
+    assert_eq!(rejected(&SlipPlane::polyline(&[(5.0, 10.0), (10.0, -1.0), (15.0, 10.0)]).unwrap()), Reject::LeavesModel);
+    // touching the base is allowed
+    assert!(sliding_range(&block(), &SlipPlane::circle(20.0, 13.0, 13.0).unwrap()).is_ok());
+}
+
+#[test]
+fn slip_plane_that_cuts_off_two_bodies() {
+    // a ditch between x = 18 and x = 22; the circle comes out in it
+    let g = Geometry::new(
+        vec![soil("clay")],
+        vec![Polygon::new(
+            0,
+            &[(0.0, 0.0), (40.0, 0.0), (40.0, 10.0), (22.0, 10.0), (21.0, 6.0), (19.0, 6.0), (18.0, 10.0), (0.0, 10.0)],
+        )],
+    )
+    .unwrap();
+    let plane = SlipPlane::circle(20.0, 16.0, 9.0).unwrap();
+    assert_eq!(sliding_range(&g, &plane), Err(Error::Rejected(Reject::CutsSurface)));
+    // a deeper circle passes under the ditch and is one body
+    assert!(sliding_range(&g, &SlipPlane::circle(20.0, 16.0, 12.0).unwrap()).is_ok());
+    // a polyline that comes above the surface on its way
+    let plane = SlipPlane::polyline(&[(5.0, 10.0), (10.0, 5.0), (20.0, 8.0), (30.0, 5.0), (35.0, 10.0)]).unwrap();
+    assert_eq!(sliding_range(&g, &plane), Err(Error::Rejected(Reject::CutsSurface)));
+}
+
+#[test]
+fn slip_plane_that_does_not_end_on_the_surface() {
+    // polyline ends below and above the surface
+    assert_eq!(rejected(&SlipPlane::polyline(&[(5.0, 9.0), (10.0, 5.0), (15.0, 10.0)]).unwrap()), Reject::EndsNotOnSurface);
+    assert_eq!(rejected(&SlipPlane::polyline(&[(5.0, 10.0), (10.0, 5.0), (15.0, 11.0)]).unwrap()), Reject::EndsNotOnSurface);
+    // a circle with its centre below the surface: the lower half ends in the soil
+    assert_eq!(rejected(&SlipPlane::circle(20.0, 8.0, 5.0).unwrap()), Reject::EndsNotOnSurface);
+}

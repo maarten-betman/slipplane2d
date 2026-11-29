@@ -10,24 +10,49 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status: nothing is built yet.** This file states the rules the code must
-follow. Commands and layout are filled in by WP0.
+**Status:** WP0 and WP1 are done (workspace, geometry, slices). No
+factor of safety is computed yet; see "Current state" in `PLAN.md`.
 
-## Planned layout
+## Commands
+
+```
+cargo test --release                              # must pass before and after every change
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+The binary `slipplane` has no commands yet (WP5).
+
+## Layout
 
 Cargo workspace, as isotache1d.
 
-- `crates/core`: geometry, slices, water, strength models, the three
-  methods, the searches, Monte Carlo, errors; no third-party dependencies
+- `crates/core` (`slipplane2d`): the model, no third-party dependencies
+  - `src/geometry.rs` soils, polygons and their validation (`Geometry::new`),
+    conversion from layers with base polylines (`Geometry::from_layers`),
+    the soil column at an x, the total vertical stress at a point
+  - `src/slip.rs`     slip planes: circle or polyline
+  - `src/slice.rs`    where a slip plane cuts the soil (`sliding_range`) and
+    the slices above it (`slices`)
+  - `src/error.rs`    `Error::{InvalidInput, Rejected}`, the reasons to
+    reject a slip plane (`Reject`) and the validation helpers
+  - `tests/`          geometry and slices against plane geometry and hand
+    calculations (`geometry.rs`, `slices.rs`), one test per validation rule
+    and per reason to reject (`validation.rs`)
+- `crates/cli` (`slipplane-cli`, binary `slipplane`): a stub until WP5;
+  serde, toml and clap will live here
+- `.github/workflows/rust.yml`: tests and clippy on pull requests and on
+  pushes to main
+- `docs/theory/geometry.md`: the rules of geometry and slices;
+  `docs/guide/limitations.md`: what the package does not do
+
+Planned, not there yet:
+
 - `crates/couple`: builds stages from an isotache1d result; depends on
   `core` and on the `isotache1d` crate
-- `crates/cli`: TOML schema, `run`, `check`, `mc`, `coupled`, output files;
-  serde, toml and clap live here
 - `crates/py`: PyO3 bindings
 - `validation/<id>/`: case files, reference values as CSV with their
   origin, `plot.py`
 - `benchmarks/README.md`: benchmark results and the not-reproduced table
-- `docs/`: theory, user guide, validation, limitations
 
 ## Units
 
@@ -39,25 +64,46 @@ nowhere else.
 
 ## Numerical conventions that must not change silently
 
-Each of these is fixed in WP0 or in the work package that first needs it,
-written down here with its value, and tested.
+Conventions 1, 3, 6 and 7 are fixed (WP1). The others are fixed in the
+work package that first needs them, written down here with their value,
+and tested.
 
-1. **Slice base angle and direction of sliding.** One sign convention for
-   the base angle, for both slip directions.
+0. **Tolerances and slices.** Two points closer than `TOL` = 1e-9 m are
+   one point. A gap or an overlap between polygons up to `TOL_GAP` =
+   1e-6 m is accepted, a layer thinner than that is pinched out, and slice
+   boundaries closer than that are merged. The base of a slice is the
+   straight line between its two end points on the slip plane (the chord
+   of a circle); weight, angle, length and the middle of the base all
+   belong to that line. The weight is the exact area of every polygon
+   inside the slice above that line, split at the phreatic line.
+1. **Slice base angle and direction of sliding.** `alpha` is
+   `atan2(y_right - y_left, width)` of the base: positive when the base
+   rises towards +x, whatever the direction of sliding. The methods apply
+   the direction of sliding (to be fixed with Bishop in WP4).
 2. **Factor of safety.** Available over mobilised shear strength, the same
    along the whole slip plane, for all methods; with the convergence
-   tolerance of its iteration.
+   tolerance of its iteration. (WP4)
 3. **Where strength is evaluated.** At the middle of the slice base, with
-   the soil found there.
+   the soil found there. A point on the boundary between two polygons
+   belongs to the upper one.
 4. **Tension and negative effective stress.** Which quantity is clamped,
    and at what value; steep negative base angles in Bishop. Reported per
-   slice when it happens.
+   slice when it happens. (WP4)
 5. **Interpolation of fields.** First along the vertical between cell
-   centres, then in x between verticals. No extrapolation.
-6. **Total vertical stress at a point.** The weight of the column above it
-   plus spread loads, on the geometry of the stage.
-7. **Rejected, never repaired.** A slip plane that leaves the model or cuts
-   a forbidden line is rejected.
+   centres, then in x between verticals. No extrapolation. (WP2, WP7)
+6. **Total vertical stress at a point.** The weight of the soil column
+   above it on the geometry of the stage: unsaturated unit weight above
+   the phreatic line, saturated below, zero above the surface
+   (`Geometry::total_vertical_stress`). Free water (WP2) and spread loads
+   (WP10) are added to it. On a vertical boundary the column just right
+   of it counts.
+7. **Rejected, never repaired.** A slip plane is rejected (`Reject`) when
+   it cuts off no soil, cuts off more than one body (it comes out at the
+   surface and goes in again), leaves the model through a side or the
+   base, or does not start and end on the surface (a polyline with an end
+   off the surface, a circle whose lower half ends inside the soil).
+   Touching the base of the model is allowed. Forbidden lines follow in
+   WP10.
 8. **Coupled strength.** In a coupled run `su` comes from the effective
    vertical stress and the yield stress of isotache1d
    (`su = S * sig_eff * (sigma_y / sig_eff)^m`, with

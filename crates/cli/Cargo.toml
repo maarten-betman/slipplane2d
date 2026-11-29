@@ -1,0 +1,15 @@
+[package]
+name = "slipplane-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Command line program of slipplane2d"
+
+[[bin]]
+name = "slipplane"
+path = "src/main.rs"
+
+# serde, toml and clap come with the case file in WP5.
+[dependencies]
+slipplane2d = { path = "../core" }

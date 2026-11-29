@@ -1,0 +1,10 @@
+[package]
+name = "slipplane2d"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "2D limit-equilibrium slope stability for soft soil: Bishop, Uplift-Van and Spencer"
+
+# The core has no third-party dependencies. Keep it that way.
+[dependencies]

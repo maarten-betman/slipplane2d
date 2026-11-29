@@ -8,8 +8,32 @@ marked **ASK**.
 
 ## Current state
 
-Nothing is built. The repository holds the requirements, this plan and the
-conventions. No code, no tests.
+Done: WP0 and WP1.
+
+- WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
+  (binary `slipplane`, a stub until WP5), the error type, CI
+  (`.github/workflows/rust.yml`). Decisions 4 and 5 were not answered by
+  the owner; the recommendations are in use (separate repository; names as
+  recommended). Availability of the names on crates.io and PyPI is still
+  not checked; do that before WP11.
+- WP1: geometry (G1, G2, G5 and the single-stage part of G3), slip planes
+  as circle or polyline, slices with weight, line of action, base angle and
+  total vertical stress. The phreatic line is already used for the unit
+  weights; the rest of the water model is WP2. G4 (slip direction) belongs
+  to the methods and is fixed in WP4, see convention 1 in `CLAUDE.md`.
+
+Next: WP2 (water).
+
+Notes for later work packages:
+
+- A circle that comes out at the surface and goes in again (for example in
+  a ditch) is rejected as a whole. Look at this again with the grid search
+  of WP4: D-Stability may handle such circles differently.
+- `Geometry::column` and the clipping in `slices` go through all polygons
+  for every slice. Measure against N10 in WP4 and add a spatial index if
+  needed.
+- The documentation site (Zensical, as isotache1d) is not set up; the
+  pages in `docs/` are plain Markdown until then.
 
 ## Open decisions
 
