@@ -1,0 +1,74 @@
+# Implementation plan
+
+Read `CLAUDE.md` and `docs/requirements.md` first. Do the work packages in
+order; each ends with `cargo test --release` and
+`cargo clippy --workspace --all-targets -- -D warnings` clean, the
+documentation updated, and one commit. Stop and ask the owner at the points
+marked **ASK**.
+
+## Current state
+
+Nothing is built. The repository holds the requirements, this plan and the
+conventions. No code, no tests.
+
+## Open decisions
+
+**ASK** the owner before the work package named with each one. Until an
+answer is given, the recommendation stands.
+
+| # | Decision | Recommendation | Needed before |
+| --- | --- | --- | --- |
+| 1 | Effective stress for SHANSEP in a coupled run: from isotache1d (C13) or from the slice weight as D-Stability does (C14) | C13 as default, C14 as option, both reported | WP7 |
+| 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only | WP7 |
+| 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise | WP7 |
+| 4 | Repository: this separate repository with a coupling crate, or crates inside isotache1d | Separate (this repository) | WP0 |
+| 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d`; availability on crates.io and PyPI is not checked yet | Core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
+| 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | Monte Carlo first, decide on FORM after WP13 | WP13 |
+| 7 | D-Stability runs: can the owner run D-Stability for tier 3, which version, and may `.stix` files written by our own scripts be committed | | WP12 |
+| 8 | Later features: which of earthquake, geotextiles and design values with partial factors to plan | None for now | after WP10 |
+| 9 | Python packaging: one distribution with both models, or two that work together | Two, with the coupling in this package | WP11 |
+| 10 | Methods beyond D-Stability: Morgenstern-Price or Janbu, for benchmarks that quote them | Not now; Spencer covers the rigorous case | WP8 |
+
+## Work packages
+
+The coupling comes right after the first complete method (WP7), so the link
+with isotache1d is tested end to end before the other two methods are built.
+Requirement identifiers (G1, S2, C12, ...) and validation tiers refer to
+`docs/requirements.md`.
+
+| WP | Content | Done when |
+| --- | --- | --- |
+| 0 | Workspace, crates, CI, error type; decisions 4 and 5 | Empty workspace builds and tests in CI |
+| 1 | Geometry: polygons, validation, conversion from base polylines, slices on a given slip plane, weights and total vertical stress (G1 to G5) | Tier 1 geometry checks; one test per validation rule |
+| 2 | Water: phreatic line, head lines, reference lines, free water, fields on verticals (W1, W2, W4, W5) | Tier 1 water checks |
+| 3 | Strength and state: Mohr-Coulomb, SHANSEP, Su table, direct `su`, state points and lines (S1 to S6, S8) | Tier 1 strength checks |
+| 4 | Bishop on one circle, grid search with moving grid, safety overview (M1, M4 to M6, Q1, Q4, Q5) | Taylor's numbers, hand calculation, the circular ACADS problems |
+| 5 | TOML case file, CLI `run` and `check`, output files, plot script, example case (IO1, IO2, IO4) | Example reproduces a regression value; `check` and `run` reject the same files |
+| 6 | In the isotache1d repository: the four changes of section 4.5, then a tag | isotache1d tests unchanged bit for bit; closed-form test of the yield stress |
+| 7 | Coupling crate: settled geometry, pore pressure and `su` fields, the run over time, CLI `coupled` (C1 to C17, T2, T3); decisions 1 to 3 | Tier 5 checks except the field cases |
+| 8 | Spencer on a general slip plane, global optimiser with seed, thrust line (M3, Q2) | Infinite slope, non-circular ACADS problems, Fredlund and Krahn, optimiser against brute force |
+| 9 | Uplift-Van with its search (M2, Q2) | Reduction to Bishop; an uplift example by hand |
+| 10 | Uniform and line loads, stages with yield stress carried over, degrees of consolidation, constraints and forbidden lines (L1, L2, S7, W3, T1, Q3) | Hand calculations per feature; the two-route test of tier 5 |
+| 11 | Python bindings and a notebook (IO3) | pytest smoke tests; the notebook runs in CI |
+| 12 | D-Stability comparison: `make_cases.py` with GEOLib, tutorials, own cases, optional `.stix` import | Tier 3 acceptance or an explained difference per case |
+| 13 | Monte Carlo, alone and joint with isotache1d (P1 to P3) | Zero variation reproduces the deterministic result; fixed seed is reproducible; P50 near the deterministic value for small variation |
+| 14 | Field cases of tier 4, Muar and one drained isotache1d case of tier 5, documentation site complete | Validation index page filled, limitations page complete |
+
+## Order and dependencies
+
+WP1 to WP5 in order. WP6 can start any time and must be done before WP7.
+WP8, WP9 and WP10 are independent of each other after WP5. WP12 needs WP8
+to WP10 and input from the owner. WP13 needs WP7. WP14 closes.
+
+## Before the first reference value goes into a test
+
+The literature in `docs/requirements.md`, section 7, was listed from memory.
+For every benchmark: open the source, check title, year and the reference
+values, and record in the test or the validation page where each value comes
+from and whether it was read from a figure. The D-Stability capability list
+is from the 2024.01 manual, read in part; check for a newer release before
+WP12.
+
+## Later, not planned in detail
+
+See `docs/requirements.md`, section 8.
