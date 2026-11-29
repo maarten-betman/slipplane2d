@@ -10,7 +10,8 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP2 are done (workspace, geometry, slices, water). No
+**Status:** WP0 to WP3 are done (workspace, geometry, slices, water,
+strength). No
 factor of safety is computed yet; see "Current state" in `PLAN.md`.
 
 ## Commands
@@ -33,13 +34,16 @@ Cargo workspace, as isotache1d.
   - `src/slip.rs`     slip planes: circle or polyline
   - `src/slice.rs`    where a slip plane cuts the soil (`sliding_range`) and
     the slices above it (`slices`)
+  - `src/strength.rs` strength models (`Strength`), the yield stress of a
+    stage (`State`), strength at the base of a slice (`base_strength`)
   - `src/water.rs`    phreatic line, reference lines with heads, free
     water, `Field` on verticals and pore pressure from it
   - `src/error.rs`    `Error::{InvalidInput, Rejected}`, the reasons to
     reject a slip plane (`Reject`) and the validation helpers
   - `tests/`          geometry and slices against plane geometry and hand
     calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
-    (`water.rs`, with Archimedes on the sliding body), one test per validation rule
+    (`water.rs`, with Archimedes on the sliding body), every strength
+    model against its formula (`strength.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
 - `crates/cli` (`slipplane-cli`, binary `slipplane`): a stub until WP5;
   serde, toml and clap will live here
@@ -47,6 +51,7 @@ Cargo workspace, as isotache1d.
   pushes to main
 - `docs/theory/geometry.md`: the rules of geometry and slices;
   `docs/theory/water.md`: pore pressure and free water;
+  `docs/theory/strength.md`: strength models and yield stress;
   `docs/guide/limitations.md`: what the package does not do
 
 Planned, not there yet:
@@ -68,7 +73,7 @@ nowhere else.
 
 ## Numerical conventions that must not change silently
 
-Conventions 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2. The others are fixed in the
+Conventions 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -132,6 +137,17 @@ and tested.
     inside the soils it covers; the phreatic line still sets unit weights
     and free water. Free water acts normal to the surface, and on a
     vertical step it acts on the slice at the high side.
+11. **Strength and yield stress.** `sigma_v' = sigma_v - u` at the
+    middle of the slice base, not clamped in the result; the undrained
+    models use `max(sigma_v', 0)`. The yield stress is never below
+    `sigma_v'`; without state the soil is normally consolidated. Formulas
+    as in the D-Stability manual 2024.01: Mohr-Coulomb with dilatancy
+    (6.1; default `psi = phi`, unlike D-Stability's 0), SHANSEP (6.13),
+    Su table as `table(sigma_y') * (sigma_v'/sigma_y')^(1-m)` (6.18). A
+    state point holds for its whole polygon and goes before state lines;
+    state lines are not extrapolated. `strength_above` applies at and
+    above the phreatic line and everywhere without water. An su field
+    replaces undrained models only.
 
 ## Rules for changes
 

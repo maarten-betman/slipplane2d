@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0, WP1 and WP2.
+Done: WP0 to WP3.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -28,7 +28,14 @@ Done: WP0, WP1 and WP2.
   tier 1 check "equal water on both sides leaves F unchanged" needs
   Bishop and comes with WP4.
 
-Next: WP3 (strength and state).
+- WP3: strength and state (S1 to S6, S8): Mohr-Coulomb with dilatancy,
+  SHANSEP, Su table, su given directly, a second model above the phreatic
+  line, state points and state lines (POP, OCR, yield stress), yield
+  stress and su from a field. The formulas were checked against the
+  D-Stability manual 2024.01, sections 5.1 and 6.1 to 6.3, which could be
+  downloaded and read this time.
+
+Next: WP4 (Bishop).
 
 Notes for later work packages:
 
@@ -38,8 +45,9 @@ Notes for later work packages:
 - `Geometry::column` and the clipping in `slices` go through all polygons
   for every slice. Measure against N10 in WP4 and add a spatial index if
   needed.
-- The interpolation between reference lines is our own reading of W1.
-  Check it against the D-Stability manual (section 5.1) in WP12.
+- State points and lines: D-Stability lets a state line interpolate to
+  zero at a layer with a state point; here they do not interact. Compare
+  in WP12 on a case that has both.
 - `Field::value` needs both neighbouring verticals to reach the elevation
   of the point. Settled verticals of isotache1d have different tops and
   bases, so WP7 has to give the field points on the layer boundaries, or

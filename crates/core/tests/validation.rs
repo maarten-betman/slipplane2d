@@ -1,9 +1,9 @@
 //! One test per validation rule, and per reason to reject a slip plane.
 
-use slipplane2d::{slices, sliding_range, Error, Geometry, Layer, Polygon, Polyline, Reject, SlipPlane, Soil, Water};
+use slipplane2d::{slices, sliding_range, Error, Geometry, Layer, Polygon, Polyline, Reject, SlipPlane, Soil, Water, Strength};
 
 fn soil(name: &str) -> Soil {
-    Soil { name: name.into(), gamma_unsat: 15.0, gamma_sat: 17.0 }
+    Soil::new(name, 15.0, 17.0, Strength::su(10.0))
 }
 
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
@@ -320,4 +320,70 @@ fn water_lines_must_reach_the_point() {
     // the slices pass the error on
     let plane = SlipPlane::circle(25.0, 13.0, 9.0).unwrap();
     assert!(invalid(slices(&block(), &plane, Some(&w2), 1.0, &[])).contains("the head below reference line 0"));
+}
+
+fn bad_strength(strength: Strength) -> String {
+    refused(vec![Soil::new("clay", 15.0, 17.0, strength)], vec![Polygon::new(0, &SQUARE)])
+}
+
+#[test]
+fn mohr_coulomb_rules() {
+    let mc = |c: f64, phi: f64, psi: Option<f64>| bad_strength(Strength::MohrCoulomb { c, phi, psi });
+    assert!(mc(-1.0, 30.0, None).contains("c must be zero or more"));
+    assert!(mc(f64::NAN, 30.0, None).contains("c must be zero or more"));
+    assert!(mc(0.0, 90.0, None).contains("phi must be"));
+    assert!(mc(0.0, -1.0, None).contains("phi must be"));
+    assert!(mc(0.0, 30.0, Some(31.0)).contains("psi must be"));
+    assert!(mc(0.0, 30.0, Some(-1.0)).contains("psi must be"));
+}
+
+#[test]
+fn shansep_rules() {
+    assert!(bad_strength(Strength::Shansep { s: 0.0, m: 0.8 }).contains("S must be positive"));
+    assert!(bad_strength(Strength::Shansep { s: 0.25, m: 1.1 }).contains("m must be from 0 to 1"));
+    assert!(bad_strength(Strength::Shansep { s: 0.25, m: f64::NAN }).contains("m must be from 0 to 1"));
+}
+
+#[test]
+fn su_table_rules() {
+    let t = |table: Vec<(f64, f64)>, m: f64| bad_strength(Strength::SuTable { table, m });
+    assert!(t(vec![], 1.0).contains("table is empty"));
+    assert!(t(vec![(-1.0, 5.0)], 1.0).contains("zero or more"));
+    assert!(t(vec![(1.0, f64::NAN)], 1.0).contains("zero or more"));
+    assert!(t(vec![(10.0, 5.0), (10.0, 6.0)], 1.0).contains("must increase"));
+    assert!(t(vec![(10.0, 5.0)], -0.1).contains("m must be from 0 to 1"));
+}
+
+#[test]
+fn su_rules() {
+    assert!(bad_strength(Strength::su(-1.0)).contains("su must be zero or more"));
+    assert!(bad_strength(Strength::Su { su: 1.0, y_ref: f64::NAN, increase: 0.0 }).contains("must be finite"));
+    assert!(bad_strength(Strength::Su { su: 1.0, y_ref: 0.0, increase: f64::INFINITY }).contains("must be finite"));
+}
+
+#[test]
+fn the_model_above_the_phreatic_line_is_checked_too() {
+    let mut s = soil("clay");
+    s.strength_above = Some(Strength::mohr_coulomb(-1.0, 30.0));
+    assert!(refused(vec![s], vec![Polygon::new(0, &SQUARE)]).contains("c must be zero or more"));
+}
+
+#[test]
+fn state_rules() {
+    use slipplane2d::{State, StateKind, StateLine, StatePoint};
+    let g = block();
+    let point = |x: f64, y: f64, value: f64| StatePoint { x, y, value };
+    let state = |kind, points: &[StatePoint]| invalid(State::new(&g, kind, points, vec![]));
+    assert!(state(StateKind::Pop, &[point(5.0, 5.0, -1.0)]).contains("POP must be zero or more"));
+    assert!(state(StateKind::Ocr, &[point(5.0, 5.0, 0.9)]).contains("OCR must be 1 or more"));
+    assert!(state(StateKind::YieldStress, &[point(5.0, 5.0, 0.0)]).contains("yield stress must be positive"));
+    assert!(state(StateKind::Pop, &[point(5.0, 5.0, f64::NAN)]).contains("POP"));
+    assert!(state(StateKind::Pop, &[point(5.0, 11.0, 10.0)]).contains("not in the soil"));
+    assert!(state(StateKind::Pop, &[point(5.0, 5.0, 10.0), point(6.0, 6.0, 20.0)]).contains("has a state point already"));
+    let line = |y: f64, v: f64| StateLine {
+        line: Polyline::new("line", &[(0.0, y), (40.0, y)]).unwrap(),
+        value: Polyline::new("value", &[(0.0, v), (40.0, v)]).unwrap(),
+    };
+    assert!(invalid(State::new(&g, StateKind::Ocr, &[], vec![line(8.0, 0.5)])).contains("state line 0: OCR"));
+    assert!(invalid(State::new(&g, StateKind::Pop, &[], vec![line(4.0, 5.0), line(8.0, 5.0)])).contains("state line 1 lies above"));
 }

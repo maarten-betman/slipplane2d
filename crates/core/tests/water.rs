@@ -3,10 +3,10 @@
 //! Archimedes: the water pressure all around a body adds up to the weight
 //! of the water it displaces.
 
-use slipplane2d::{slices, Error, Field, Geometry, Polygon, Polyline, ReferenceLine, SlipPlane, Soil, Water, GAMMA_W};
+use slipplane2d::{slices, Error, Field, Geometry, Polygon, Polyline, ReferenceLine, SlipPlane, Soil, Water, GAMMA_W, Strength};
 
 fn soil(name: &str, gamma_unsat: f64, gamma_sat: f64) -> Soil {
-    Soil { name: name.into(), gamma_unsat, gamma_sat }
+    Soil::new(name, gamma_unsat, gamma_sat, Strength::su(10.0))
 }
 
 fn line(points: &[(f64, f64)]) -> Polyline {

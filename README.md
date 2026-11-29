@@ -5,8 +5,8 @@ of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
 check on the settled geometry, the pore pressure and the undrained shear
 strength that the settlement model computed, at every load stage.
 
-**Status: under construction.** Geometry, slices and water are built and tested
-(work packages 0 to 2 of the plan); no factor of safety is computed yet.
+**Status: under construction.** Geometry, slices, water and strength models are built and tested
+(work packages 0 to 3 of the plan); no factor of safety is computed yet.
 
 Planned:
 
@@ -32,6 +32,7 @@ interface.
 - [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
 - [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
+- [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
 
 ## Licence

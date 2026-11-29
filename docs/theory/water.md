@@ -26,8 +26,7 @@ Reference lines are given from the top down. Two lines may touch but not cross. 
 
 Lines and heads are not extrapolated. A point at an x that the phreatic line, a reference line above the point or its head line does not reach gives an error.
 
-!!! note
-    D-Stability has the same ingredients (head lines, reference lines with a head line on each side). Whether its interpolation rule is the same in every detail was not checked; that is part of the comparison in work package 12.
+This is the rule of the D-Stability manual 2024.01, section 5.1.1 (equations 5.1 and 5.2), with two additions: a reference line may have a different head on each side, and the head below the lowest reference line is stated as constant, which the manual leaves open.
 
 ## Field on verticals
 

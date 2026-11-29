@@ -8,7 +8,7 @@
 //! pore pressure is `GAMMA_W * (head - y)`.
 
 use crate::error::{require, Error};
-use crate::geometry::{Geometry, Polyline, GAMMA_W, TOL};
+use crate::geometry::{check_stacked, Geometry, Polyline, GAMMA_W, TOL};
 
 /// A line in the cross-section on which the head is known.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,20 +117,8 @@ impl Water {
     /// Reference lines from the top down. Two lines may touch but must not
     /// cross where both exist.
     pub fn with_reference_lines(mut self, lines: Vec<ReferenceLine>) -> Result<Self, Error> {
-        for (i, pair) in lines.windows(2).enumerate() {
-            let (upper, lower) = (&pair[0].line, &pair[1].line);
-            let xs = upper.points().iter().chain(lower.points()).map(|p| p.x);
-            for x in xs {
-                if let (Some(yu), Some(yl)) = (upper.y_at(x), lower.y_at(x)) {
-                    require(yu >= yl - TOL, || {
-                        format!(
-                            "reference line {} lies above reference line {i} at x = {x}; give the lines from the top down, they must not cross",
-                            i + 1
-                        )
-                    })?;
-                }
-            }
-        }
+        let geometric: Vec<&Polyline> = lines.iter().map(|r| &r.line).collect();
+        check_stacked(&geometric, "reference line")?;
         self.reference_lines = lines;
         Ok(self)
     }

@@ -8,6 +8,7 @@
 //! converted by `Geometry::from_layers`.
 
 use crate::error::{positive, require, Error};
+use crate::strength::Strength;
 
 /// Unit weight of water [kN/m3].
 pub const GAMMA_W: f64 = 9.81;
@@ -105,8 +106,7 @@ fn interp(p: &[Point], x: f64) -> f64 {
     a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
 }
 
-/// Unit weights of a soil. Strength parameters are added by the strength
-/// models.
+/// A soil: unit weights and shear strength.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Soil {
     pub name: String,
@@ -114,6 +114,36 @@ pub struct Soil {
     pub gamma_unsat: f64,
     /// unit weight below the phreatic line [kN/m3]
     pub gamma_sat: f64,
+    /// shear strength model
+    pub strength: Strength,
+    /// Another model at and above the phreatic line, and everywhere when
+    /// there is no water. `None`: `strength` everywhere.
+    pub strength_above: Option<Strength>,
+}
+
+impl Soil {
+    pub fn new(name: &str, gamma_unsat: f64, gamma_sat: f64, strength: Strength) -> Self {
+        Soil { name: name.into(), gamma_unsat, gamma_sat, strength, strength_above: None }
+    }
+}
+
+/// Lines given from the top down must not cross where both exist; they
+/// may touch. `what` names them in the message.
+pub(crate) fn check_stacked(lines: &[&Polyline], what: &str) -> Result<(), Error> {
+    for (i, pair) in lines.windows(2).enumerate() {
+        let (upper, lower) = (pair[0], pair[1]);
+        for x in upper.points().iter().chain(lower.points()).map(|p| p.x) {
+            if let (Some(yu), Some(yl)) = (upper.y_at(x), lower.y_at(x)) {
+                require(yu >= yl - TOL, || {
+                    format!(
+                        "{what} {} lies above {what} {i} at x = {x}; give the lines from the top down, they must not cross",
+                        i + 1
+                    )
+                })?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A closed polygon with one soil. The first point is not repeated at the
@@ -288,7 +318,7 @@ impl Geometry {
     /// Build and check a geometry. Rules, each with its own message:
     ///
     /// - at least one soil; names not empty and not repeated; unit weights
-    ///   positive
+    ///   positive; strength parameters inside their range
     /// - at least one polygon; each has an existing soil, at least three
     ///   points, finite coordinates, no repeated points, an area, and does
     ///   not cross or touch itself
@@ -307,6 +337,10 @@ impl Geometry {
             require(positive(s.gamma_sat), || {
                 format!("soil '{}': gamma_sat must be positive, got {}", s.name, s.gamma_sat)
             })?;
+            s.strength.validate(&s.name)?;
+            if let Some(above) = &s.strength_above {
+                above.validate(&s.name)?;
+            }
         }
         require(!polygons.is_empty(), || "geometry has no polygons".into())?;
         for (ip, poly) in polygons.iter_mut().enumerate() {

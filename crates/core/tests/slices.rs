@@ -2,10 +2,10 @@
 //! the slices of a triangle, a trapezium and a circular segment, against
 //! plane geometry. Tolerances are those of the arithmetic.
 
-use slipplane2d::{slices, sliding_range, Geometry, Polygon, Polyline, Slice, SlipPlane, Soil, Water};
+use slipplane2d::{slices, sliding_range, Geometry, Polygon, Polyline, Slice, SlipPlane, Soil, Water, Strength};
 
 fn soil(name: &str, gamma_unsat: f64, gamma_sat: f64) -> Soil {
-    Soil { name: name.into(), gamma_unsat, gamma_sat }
+    Soil::new(name, gamma_unsat, gamma_sat, Strength::su(10.0))
 }
 
 /// One soil, 40 m wide, surface at +10.

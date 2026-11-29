@@ -1,10 +1,10 @@
 //! Geometry against hand calculations: the soil column, the total vertical
 //! stress, the surface, and the conversion from layers with base polylines.
 
-use slipplane2d::{Geometry, Layer, Polygon, Polyline, Soil};
+use slipplane2d::{Geometry, Layer, Polygon, Polyline, Soil, Strength};
 
 fn soil(name: &str, gamma_unsat: f64, gamma_sat: f64) -> Soil {
-    Soil { name: name.into(), gamma_unsat, gamma_sat }
+    Soil::new(name, gamma_unsat, gamma_sat, Strength::su(10.0))
 }
 
 /// 4 m of clay on 6 m of sand, 40 m wide, surface at +10.
