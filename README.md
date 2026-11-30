@@ -1,23 +1,33 @@
 # slipplane2d
 
-Slope stability for soft soil by limit equilibrium, planned as the companion
-of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
-check on the settled geometry, the pore pressure and the undrained shear
-strength that the settlement model computed, at every load stage.
+2D limit-equilibrium slope stability for soft soil, written in Rust. It is
+the companion of [isotache1d](https://github.com/maarten-betman/isotache1d),
+a settlement model: a coupled run gives the factor of safety at every load
+stage, on the settled geometry and with the pore pressure and the undrained
+shear strength that the settlement model computed.
 
-**Status: under construction.** Bishop's method with a grid search, and
-Uplift-Van and Spencer with a search for the slip plane, work from a TOML
-case file, with Mohr-Coulomb, SHANSEP and Su table strength and pore
-pressure from head lines, and so does the coupled run on an isotache1d
-settlement case, with loads, degrees of consolidation, construction stages
-and constraints on the slip plane, from the command line and from Python
-and with a Monte Carlo over the strength parameters (work packages 0 to
-13 of the plan). Compared with D-Stability on its own tutorial, Bishop
-agrees within 0.001 and Spencer is up to 0.03 lower by a known difference
-in the method; Uplift-Van has not been compared yet
-([the comparison](docs/validation/dstability.md)). A trial embankment that
-failed (Muar) comes out at 1.07, one that stood (Ballina, coupled) at 1.76
-and more ([validation overview](docs/validation/index.md)).
+- Bishop with a grid search, Uplift-Van and Spencer with a search for the
+  critical slip plane
+- Mohr-Coulomb, SHANSEP and Su table shear strength, with POP, OCR or yield
+  stress from state points and state lines
+- pore pressure from a phreatic line and head lines, with degrees of
+  consolidation
+- uniform and line loads, construction stages, constraints on the slip plane
+- coupling with isotache1d: factor of safety against time
+- Monte Carlo over the strength parameters, alone and joint with the
+  settlement model
+- command line program `slipplane` and Python package `slipplane_stability`
+
+Documentation: <https://maarten-betman.github.io/slipplane2d/>
+
+The scope follows Deltares D-Stability. Not in the model: finite elements,
+3D, deformations, reinforcement, a user interface. The package is built
+from source; it is not on crates.io or PyPI.
+
+Units: m, kPa, kN/m3. Soil parameters in the examples and tests are
+illustrative, not site data, unless a validation case names their source.
+
+## Example
 
 ```
 cargo run --release -- run examples/embankment.toml
@@ -26,9 +36,7 @@ python3 scripts/plot.py out embankment.png
 
 ![Example: embankment on peat and clay with its critical slip circle](docs/assets/figures/embankment.png)
 
-A coupled run: the factor of safety of an embankment built in three lifts,
-on the settled geometry and with the pore pressure and strength of each
-moment.
+A coupled run on an embankment built in three lifts:
 
 ```
 cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml
@@ -37,28 +45,7 @@ python3 scripts/plot_stages.py out coupled.png
 
 ![Example: factor of safety against time for an embankment in three lifts](docs/assets/figures/coupled.png)
 
-Uplift below a dike: the slip plane of Uplift-Van follows the base of the
-clay, where the head in the sand leaves no strength.
-
-```
-cargo run --release -- run examples/uplift.toml
-python3 scripts/plot.py out uplift.png
-```
-
-![Example: dike on soft clay over sand, slip plane with a horizontal part](docs/assets/figures/uplift.png)
-
-Stages in one file: an embankment in two lifts, with degrees of
-consolidation and a traffic load.
-
-```
-cargo run --release -- run examples/stages.toml
-python3 scripts/plot.py out/6_traffic stages.png
-```
-
-![Example: the last of six stages, traffic on the embankment](docs/assets/figures/stages.png)
-
-From Python (built from source, see [`docs/guide/python-api.md`](docs/guide/python-api.md));
-[`examples/stability.ipynb`](examples/stability.ipynb) is a notebook tour:
+From Python:
 
 ```python
 import slipplane_stability as sp
@@ -68,49 +55,52 @@ res.fs                 # 1.287
 res.slices["tau"]      # NumPy array, one value per slice
 ```
 
-Planned:
+The other examples (uplift below a dike, stages in one file, a notebook)
+are on the [examples page](https://maarten-betman.github.io/slipplane2d/examples/).
 
-- Bishop, Uplift-Van and Spencer, each with a search for the critical slip
-  plane
-- Mohr-Coulomb, SHANSEP and Su table shear strength
-- pore pressure from head lines, degrees of consolidation, or a computed
-  field
-- construction stages, loads, constraints on the slip plane
-- coupling with isotache1d: factor of safety against time
-- Monte Carlo over strength parameters
-- a command line program and a Python package
+## Validation
 
-The scope follows Deltares D-Stability, which is also the reference for the
-comparison. Not planned: finite elements, 3D, deformations, a user
-interface.
+| Check | Result |
+| --- | --- |
+| Published benchmarks (ACADS, Fredlund and Krahn, James Bay) | within 1 % of the published values |
+| D-Stability on its own tutorial, Bishop | within 0.001 |
+| D-Stability on its own tutorial, Spencer | up to 0.03 lower, by a known difference in the method |
+| D-Stability, Uplift-Van | not compared yet |
+| Muar trial embankment, which failed | 1.07 |
+| Ballina trial embankment, which stood (coupled) | 1.76 at its lowest |
 
-## Documents
+The numbers, their sources and what was not reproduced are in the
+[validation overview](https://maarten-betman.github.io/slipplane2d/validation/)
+and in [`benchmarks/README.md`](benchmarks/README.md).
 
-- [`docs/requirements.md`](docs/requirements.md): requirements, the design
-  of the coupling with isotache1d, and the validation plan
-- [`PLAN.md`](PLAN.md): work packages and open decisions
-- [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
-- [`docs/getting-started/`](docs/getting-started/installation.md): installation and a first run with the command line and with Python
-- [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file
-- [`docs/guide/cli.md`](docs/guide/cli.md): the commands and the output files
-- [`docs/guide/monte-carlo.md`](docs/guide/monte-carlo.md): Monte Carlo runs
-- [`docs/examples/index.md`](docs/examples/index.md): the examples with their figures
-- [`docs/theory/index.md`](docs/theory/index.md): overview of the theory
-- [`docs/guide/coupled.md`](docs/guide/coupled.md): the coupled run, its coupling file and its output files
-- [`docs/guide/python-api.md`](docs/guide/python-api.md): the Python package
-- [`docs/theory/coupling.md`](docs/theory/coupling.md): what a coupled stage is made of
-- [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
-- [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
-- [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress
-- [`docs/theory/bishop.md`](docs/theory/bishop.md): Bishop, the grid search and its checks
-- [`docs/theory/uplift-van.md`](docs/theory/uplift-van.md): Uplift-Van, its search and its checks
-- [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
-- [`docs/theory/loads-and-stages.md`](docs/theory/loads-and-stages.md): loads, degrees of consolidation, stages and constraints
-- [`docs/theory/montecarlo.md`](docs/theory/montecarlo.md): Monte Carlo, alone and joint with the settlement model
-- [`docs/validation/index.md`](docs/validation/index.md): the validation overview, with the field cases
-- [`docs/validation/dstability.md`](docs/validation/dstability.md): the comparison with D-Stability, and [`validation/dstability/README.md`](validation/dstability/README.md): how to run it
-- [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
-- [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
+## Commands
+
+```
+cargo test --release                              # must pass before and after every change
+cargo run --release -- run examples/embankment.toml   # example case: result on screen + CSV files in out/
+cargo run --release -- check <case.toml>          # validate a case file without computing
+cargo run --release -- mc <case.toml>             # Monte Carlo: P5/P50/P95 of the factor of safety
+cargo run --release -- coupled <settlement.toml> <coupling.toml>      # coupled run
+cargo run --release -- coupled-mc <settlement.toml> <coupling.toml>   # joint Monte Carlo
+cargo clippy --workspace --all-targets -- -D warnings
+
+# Python bindings (not part of plain `cargo test`; need Python and maturin)
+cd crates/py && maturin develop --release && python -m pytest python/tests
+```
+
+## Layout
+
+- `crates/core`: the model, no third-party dependencies
+- `crates/couple`: a stage of the stability model from a state of isotache1d
+- `crates/cli`: the `slipplane` binary and the TOML case file
+- `crates/py`: Python bindings (PyO3)
+- `examples/`: the example cases and a notebook
+- `validation/`: published cases and the comparison with D-Stability
+- `benchmarks/README.md`: benchmark results and their sources
+- `docs/`: source of the documentation site (Zensical)
+- [`docs/requirements.md`](docs/requirements.md), [`PLAN.md`](PLAN.md),
+  [`CLAUDE.md`](CLAUDE.md): requirements, work packages, conventions and
+  rules for changes
 
 ## Licence
 
