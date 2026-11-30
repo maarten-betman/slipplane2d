@@ -4,8 +4,8 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search works, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case. There is no Python package yet.
-- Uplift-Van, Spencer, loads, stages and Monte Carlo follow.
+- Bishop on circles with a grid search and Spencer on any slip plane with a search work, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
+- Uplift-Van, loads, stages and Monte Carlo follow.
 
 ## Case file
 
@@ -43,6 +43,18 @@ The package is under construction. This page lists what the parts that exist do 
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
 
+## Spencer and its search
+
+- One inclination for all interslice forces. Other interslice functions (Morgenstern-Price with a half sine) are not there; published values for those differ from Spencer in the second or third decimal.
+- The inclination applies to the effective interslice force; the water pressure on the sides of a slice is horizontal. Programs that put one angle on the total force, as D-Stability describes it, give slightly different results on slopes with water.
+- Where the soil at the crest would have to pull, the interslice force is negative and the thrust line leaves the body. Nothing is cut off; there is no tension crack. `run` says at how many slice boundaries the thrust line lies outside the body.
+- A slip plane that cannot be brought into equilibrium (a very steep exit, for example) has no result. In a search it is skipped.
+- A search point moves on one line. The search cannot find a slip plane that needs a point off its line; put the lines where the plane should run, and look at the warning about points at the end of their line.
+- The number of points of the slip plane is fixed by the search area.
+- The optimiser is seeded and repeatable, but it does not prove that it found the lowest value. Run two seeds, or a larger population, when the result matters.
+- The constraints of D-Stability on the angle between slice bases and on the share of the thrust line inside the body are not built yet.
+- A coupled run uses Bishop only.
+
 ## Coupled run
 
 - The geometry moves only vertically. There is no lateral deformation, so a toe that moves outwards and the extra settlement that goes with it are not there. They matter most where the factor of safety is low.
@@ -66,6 +78,6 @@ The package is under construction. This page lists what the parts that exist do 
 - Water above the whole slope does not cancel exactly against the submerged weight: a difference of the order of (slice width / radius) squared remains.
 - The moving grid can stop in a local minimum. Cover the area with the grid itself.
 - The resisting moment of the end sections of a slide of limited length, which D-Stability can add for undrained soil, is not included.
-- No tension crack, no earthquake load, no reinforcement.
+- No tension crack, no earthquake load, no reinforcement. This holds for Spencer too.
 - In soil without cohesion a search ends on a slip plane of no depth unless `min_depth` is given.
 - Entry and exit zones and forbidden lines are not built yet.

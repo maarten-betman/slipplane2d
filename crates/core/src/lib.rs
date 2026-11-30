@@ -20,6 +20,7 @@ pub mod error;
 pub mod geometry;
 pub mod slice;
 pub mod slip;
+pub mod spencer;
 pub mod strength;
 pub mod water;
 
@@ -31,5 +32,9 @@ pub use error::{Error, Reject};
 pub use geometry::{ColumnPart, Geometry, Layer, Point, Polygon, Polyline, Soil, GAMMA_W, TOL, TOL_GAP};
 pub use slice::{slices, slices_of_body, sliding_bodies, sliding_range, Slice};
 pub use slip::{Circle, SlipPlane};
+pub use spencer::{
+    spencer, spencer_search, Optimiser, SearchPoint, SpencerArea, SpencerResult, SpencerSearch, SpencerSlice, SpencerTrial,
+    EQUILIBRIUM_TOLERANCE,
+};
 pub use strength::{base_strength, BaseStrength, Model, State, StateKind, StateLine, StatePoint, Strength};
 pub use water::{Field, ReferenceLine, Water};

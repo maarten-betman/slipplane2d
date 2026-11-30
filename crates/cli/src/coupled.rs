@@ -7,7 +7,7 @@
 //! geometry is not given twice; soil names link the two files.
 
 use crate::input::{invalid, SearchIn, SettingsIn, StrengthIn};
-use crate::{output, Case, CliError, Outcome, Task};
+use crate::{output, Case, CliError, Method, Outcome, Task};
 use serde::Deserialize;
 use slipplane2d::{base_strength, BishopGrid, Settings};
 use slipplane_couple::{
@@ -173,13 +173,17 @@ impl CoupledCase {
             return Err(invalid(format!("coupling: the end time must be positive, got {t_end}")));
         }
         let grid = TimeGrid { dt0: case.dt0, growth: case.growth, dt_max: case.dt_max, t_end: Some(t_end) };
+        let (settings, method) = file.settings.checked()?;
+        if method != Method::Bishop {
+            return Err(invalid("a coupled run uses Bishop; leave settings.method out or give \"bishop\"".into()));
+        }
         Ok(CoupledCase {
             section: case.section,
             times,
             grid,
             coupling,
             search: file.search.checked()?,
-            settings: file.settings.checked()?,
+            settings,
             xs,
         })
     }
@@ -317,6 +321,7 @@ pub fn write_all(dir: &Path, case: &CoupledCase, res: &CoupledResult) -> Result<
             water: Some(st.model.water.clone()),
             state: Some(st.model.state.clone()),
             settings: case.settings,
+            method: Method::Bishop,
             task: Task::Search(case.search),
         };
         match &st.search {

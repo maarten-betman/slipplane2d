@@ -52,18 +52,24 @@ fn execute(cli: Cli) -> Result<(), CliError> {
     match cli.command {
         Command::Run { case, out, no_files } => {
             let c = Case::load(&case)?;
-            let outcome = c.run()?;
-            print!("{}", output::summary(&outcome));
+            let answer = c.solve()?;
+            print!("{}", output::answer_summary(&c, &answer));
             if !no_files {
-                let written = output::write_all(&out, &c, &outcome)?;
+                let written = output::write_answer(&out, &c, &answer)?;
                 println!("{} files written to {}", written.len(), out.display());
             }
         }
         Command::Check { case } => {
             let c = Case::load(&case)?;
-            let task = match c.task {
+            let task = match &c.task {
                 Task::Circle(_) => "one circle".to_string(),
+                Task::Plane(points) => format!("one slip plane of {} points", points.len()),
                 Task::Search(g) => format!("a search of {} circles", g.xc.n * g.yc.n * g.tangent.n),
+                Task::SpencerSearch(area, optimiser) => format!(
+                    "a search for a slip plane of {} points, {} slip planes",
+                    area.points.len(),
+                    optimiser.population * (optimiser.generations + 1)
+                ),
             };
             println!(
                 "{}: ok ({} soils, {} polygons, {}, {task})",

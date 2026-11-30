@@ -8,8 +8,9 @@
 use crate::CliError;
 use serde::Deserialize;
 use slipplane2d::{
-    bishop, bishop_search, BishopGrid, BishopResult, Circle, Direction, Error, Geometry, Layer, Polygon, Polyline, Range,
-    ReferenceLine, SearchResult, Settings, SlipPlane, Soil, Stage, State, StateKind, StateLine, StatePoint, Strength, Water,
+    bishop, bishop_search, spencer, spencer_search, BishopGrid, BishopResult, Circle, Direction, Error, Geometry, Layer,
+    Optimiser, Polygon, Polyline, Range, ReferenceLine, SearchPoint, SearchResult, Settings, SlipPlane, Soil, SpencerArea,
+    SpencerResult, SpencerSearch, Stage, State, StateKind, StateLine, StatePoint, Strength, Water,
 };
 use std::path::Path;
 
@@ -29,7 +30,42 @@ struct CaseFile {
     #[serde(default)]
     settings: SettingsIn,
     circle: Option<CircleIn>,
+    plane: Option<PlaneIn>,
     search: Option<SearchIn>,
+    spencer_search: Option<SpencerSearchIn>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlaneIn {
+    points: Vec<Point>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchPointIn {
+    from: Point,
+    to: Point,
+}
+
+fn default_population() -> usize {
+    Optimiser::default().population
+}
+
+fn default_generations() -> usize {
+    Optimiser::default().generations
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpencerSearchIn {
+    point: Vec<SearchPointIn>,
+    #[serde(default)]
+    seed: u64,
+    #[serde(default = "default_population")]
+    population: usize,
+    #[serde(default = "default_generations")]
+    generations: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -155,6 +191,14 @@ struct StateLineIn {
 enum MethodIn {
     #[default]
     Bishop,
+    Spencer,
+}
+
+/// The method of a case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    Bishop,
+    Spencer,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -241,8 +285,11 @@ pub(crate) struct SearchIn {
 }
 
 impl SettingsIn {
-    pub(crate) fn checked(self) -> Result<Settings, CliError> {
-        let MethodIn::Bishop = self.method;
+    pub(crate) fn checked(self) -> Result<(Settings, Method), CliError> {
+        let method = match self.method {
+            MethodIn::Bishop => Method::Bishop,
+            MethodIn::Spencer => Method::Spencer,
+        };
         let settings = Settings {
             max_slice_width: self.max_slice_width,
             direction: match self.direction {
@@ -254,7 +301,7 @@ impl SettingsIn {
             min_length: self.min_length,
         };
         settings.validate()?;
-        Ok(settings)
+        Ok((settings, method))
     }
 }
 
@@ -267,12 +314,16 @@ impl SearchIn {
 }
 
 /// What a case asks for.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Task {
-    /// one slip circle
+    /// one slip circle (Bishop or Spencer)
     Circle(Circle),
-    /// a grid search
+    /// one slip plane through the given points (Spencer)
+    Plane(Vec<Point>),
+    /// a grid search (Bishop)
     Search(BishopGrid),
+    /// a search with the optimiser (Spencer)
+    SpencerSearch(SpencerArea, Optimiser),
 }
 
 /// A case, ready to run.
@@ -282,10 +333,37 @@ pub struct Case {
     pub water: Option<Water>,
     pub state: Option<State>,
     pub settings: Settings,
+    pub method: Method,
     pub task: Task,
 }
 
-/// The result of a run.
+/// The result of a Spencer run.
+#[derive(Clone, Debug)]
+pub struct SpencerOutcome {
+    /// the slip plane of the case, or the critical one of the search
+    pub best: SpencerResult,
+    /// the search, when there was one
+    pub search: Option<SpencerSearch>,
+}
+
+/// The result of a case, by its method.
+#[derive(Clone, Debug)]
+pub enum Answer {
+    Bishop(Outcome),
+    Spencer(SpencerOutcome),
+}
+
+impl Answer {
+    /// the lowest factor of safety
+    pub fn fs(&self) -> f64 {
+        match self {
+            Answer::Bishop(o) => o.best.fs,
+            Answer::Spencer(o) => o.best.fs,
+        }
+    }
+}
+
+/// The result of a Bishop run.
 #[derive(Clone, Debug)]
 pub struct Outcome {
     /// the circle of the case, or the critical circle of the search
@@ -408,30 +486,81 @@ impl Case {
             }
         };
 
-        let settings = file.settings.checked()?;
+        let (settings, method) = file.settings.checked()?;
 
-        let task = match (file.circle, file.search) {
-            (Some(c), None) => {
-                SlipPlane::circle(c.xc, c.yc, c.r)?;
-                Task::Circle(Circle { xc: c.xc, yc: c.yc, r: c.r })
+        let given = [file.circle.is_some(), file.plane.is_some(), file.search.is_some(), file.spencer_search.is_some()];
+        if given.iter().filter(|g| **g).count() != 1 {
+            return Err(invalid(
+                "give one of [circle] (one slip circle), [plane] (one slip plane), [search] (a grid of circles) and \
+                 [spencer_search] (a search for a slip plane)"
+                    .into(),
+            ));
+        }
+        let task = if let Some(c) = file.circle {
+            SlipPlane::circle(c.xc, c.yc, c.r)?;
+            Task::Circle(Circle { xc: c.xc, yc: c.yc, r: c.r })
+        } else if let Some(p) = file.plane {
+            if method != Method::Spencer {
+                return Err(invalid("[plane] needs method = \"spencer\": Bishop is for circles".into()));
             }
-            (None, Some(s)) => Task::Search(s.checked()?),
-            _ => return Err(invalid("give either [circle], one slip circle, or [search], a grid of circles".into())),
+            SlipPlane::polyline(&p.points)?;
+            Task::Plane(p.points)
+        } else if let Some(s) = file.search {
+            if method != Method::Bishop {
+                return Err(invalid("[search] is the grid search of Bishop; with Spencer give [spencer_search]".into()));
+            }
+            Task::Search(s.checked()?)
+        } else if let Some(s) = file.spencer_search {
+            if method != Method::Spencer {
+                return Err(invalid("[spencer_search] needs method = \"spencer\"".into()));
+            }
+            let area = SpencerArea { points: s.point.iter().map(|p| SearchPoint { from: p.from, to: p.to }).collect() };
+            area.validate()?;
+            let optimiser = Optimiser { seed: s.seed, population: s.population, generations: s.generations };
+            optimiser.validate()?;
+            Task::SpencerSearch(area, optimiser)
+        } else {
+            return Err(invalid("the case does not say what to compute".into()));
         };
-        Ok(Case { geometry, water, state, settings, task })
+        Ok(Case { geometry, water, state, settings, method, task })
     }
 
     pub fn stage(&self) -> Stage<'_> {
         Stage { geometry: &self.geometry, water: self.water.as_ref(), state: self.state.as_ref() }
     }
 
+    /// Run a Bishop case. A case with another method is refused: use `solve`.
     pub fn run(&self) -> Result<Outcome, CliError> {
-        Ok(match self.task {
-            Task::Circle(circle) => Outcome { best: bishop(&self.stage(), circle, &self.settings)?, search: None },
-            Task::Search(grid) => {
-                let search = bishop_search(&self.stage(), &grid, &self.settings)?;
-                Outcome { best: search.best.clone(), search: Some(search) }
+        match self.solve()? {
+            Answer::Bishop(outcome) => Ok(outcome),
+            Answer::Spencer(_) => Err(invalid("the case asks for Spencer, not Bishop".into())),
+        }
+    }
+
+    /// Run the case with its method.
+    pub fn solve(&self) -> Result<Answer, CliError> {
+        let stage = self.stage();
+        Ok(match (self.method, &self.task) {
+            (Method::Bishop, Task::Circle(circle)) => {
+                Answer::Bishop(Outcome { best: bishop(&stage, *circle, &self.settings)?, search: None })
             }
+            (Method::Bishop, Task::Search(grid)) => {
+                let search = bishop_search(&stage, grid, &self.settings)?;
+                Answer::Bishop(Outcome { best: search.best.clone(), search: Some(search) })
+            }
+            (Method::Spencer, Task::Circle(circle)) => {
+                Answer::Spencer(SpencerOutcome { best: spencer(&stage, &SlipPlane::Circle(*circle), &self.settings)?, search: None })
+            }
+            (Method::Spencer, Task::Plane(points)) => {
+                let plane = SlipPlane::polyline(points)?;
+                Answer::Spencer(SpencerOutcome { best: spencer(&stage, &plane, &self.settings)?, search: None })
+            }
+            (Method::Spencer, Task::SpencerSearch(area, optimiser)) => {
+                let search = spencer_search(&stage, area, optimiser, &self.settings)?;
+                Answer::Spencer(SpencerOutcome { best: search.best.clone(), search: Some(search) })
+            }
+            // `from_toml` refuses the other combinations
+            _ => return Err(invalid("the method of the case does not fit what it asks for".into())),
         })
     }
 }

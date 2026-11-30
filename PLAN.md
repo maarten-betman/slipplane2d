@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0 to WP7.
+Done: WP0 to WP8.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -104,7 +104,30 @@ Done: WP0 to WP7.
   - Tier 5 checks done: see `benchmarks/README.md`. Not done: the two
     routes with state points and degrees of consolidation (needs WP10).
 
-Next: WP8 to WP10, independent of each other.
+- WP8: Spencer on a circle or a polyline (`spencer`), with the thrust
+  line, and the search with a seeded optimiser (`spencer_search`); case
+  file `settings.method = "spencer"`, `[plane]`, `[spencer_search]`; its
+  output files; the plot script draws a Spencer result (M3, M5, Q2, and
+  Q4 and Q5 for this search). Done-when: the infinite slope in four
+  variants, ACADS 3(a) and 3(b), Fredlund and Krahn case 1, the
+  optimiser against brute force for ten seeds; see `benchmarks/README.md`.
+  What differs from the plan or from D-Stability:
+  - The inclination applies to the effective interslice force; the water
+    on the sides of a slice is horizontal. D-Stability puts one angle on
+    the total (manual 7.6). Found by the infinite slope under water,
+    which fails otherwise. In WP12 expect small differences on slopes
+    with water; if the comparison needs it, add an option for the total
+    force.
+  - The optimiser is differential evolution, not a genetic algorithm.
+  - The non-circular ACADS problem that was done is 3 (weak layer); 2
+    (Talbingo dam) is not set up. Fredlund and Krahn: case 1 only (`ru`
+    is not an input).
+  - Spencer's charts (tier 2) were not used.
+  - A coupled run is still Bishop only.
+  - The Spencer constraints of Q3 (angle between slice bases, share of
+    the thrust line inside the body) are for WP10.
+
+Next: WP9 and WP10, independent of each other.
 
 Notes for later work packages:
 
@@ -132,8 +155,14 @@ Notes for later work packages:
   in WP12 on a case that has both.
 - A level surface gives circles with a driving moment of rounding size
   and a factor of safety of 1e3 and more instead of `NoDrivingMoment`
-  (seen in a coupled stage with level fill). Harmless, but a relative
-  threshold would be cleaner.
+  (seen in a coupled stage with level fill, although the threshold is
+  already relative: 1e-10 of the loads). Harmless.
+- The Slide2 verification manual of Rocscience downloads from
+  `https://www.rocscience.com/assets/verification-and-theory/Slide2/Slide_SlopeStabilityVerification.pdf`
+  (22 MB): ACADS 1 to 5 with Spencer values, Fredlund and Krahn, and many
+  more non-circular cases for WP9 and WP10.
+- `Case::run` is for Bishop and `Case::solve` for any method; the Python
+  bindings (WP11) should expose `solve`.
 - The documentation site (Zensical, as isotache1d) is not set up; the
   pages in `docs/` are plain Markdown until then.
 

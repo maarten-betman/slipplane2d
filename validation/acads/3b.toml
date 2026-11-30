@@ -1,0 +1,42 @@
+# ACADS problem 3(b): a slope with a thin weak layer and a given slip
+# surface, Spencer. Giam and Donald (1989). Coordinates as printed in
+# figure 19 of the GeoStudio verification manual; the slip surface as in
+# its table 17 and in table 8.2 of the Slide2 manual. See reference.csv and
+# benchmarks/README.md.
+#
+# The water table lies at the base of the weak layer, so there is no pore
+# pressure on the slip surface.
+
+[[soil]]
+name = "soil 1"
+gamma_unsat = 18.84
+gamma_sat = 18.84
+strength = { model = "mohr_coulomb", c = 28.5, phi = 20.0 }
+
+[[soil]]
+name = "soil 2"
+gamma_unsat = 18.84
+gamma_sat = 18.84
+strength = { model = "mohr_coulomb", c = 0.0, phi = 10.0 }
+
+[[polygon]]
+soil = "soil 1"
+points = [[20.0, 27.0], [84.0, 27.0], [84.0, 40.0], [67.5, 40.0], [43.0, 27.75], [20.0, 27.75]]
+
+[[polygon]]
+soil = "soil 2"
+points = [[20.0, 26.5], [84.0, 26.5], [84.0, 27.0], [20.0, 27.0]]
+
+[[polygon]]
+soil = "soil 1"
+points = [[20.0, 20.0], [84.0, 20.0], [84.0, 26.5], [20.0, 26.5]]
+
+[water]
+phreatic_level = 26.5
+
+[settings]
+method = "spencer"
+max_slice_width = 0.25
+
+[plane]
+points = [[41.85, 27.75], [44.0, 26.5], [63.5, 27.0], [73.31, 40.0]]

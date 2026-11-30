@@ -34,7 +34,28 @@ The two problems are case files in `validation/acads/`, with the published value
 
 The package is 0.002 below the lower of the two other Bishop results in both problems. Its grid is finer (0.5 m between centres, 0.25 m between tangent lines) than the searches described in the manuals.
 
-Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (weak seam) and the Talbingo dam are non-circular and wait for Spencer (work package 8); 3 and 4 (pore pressure, external load) follow with work package 10.
+Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (the Talbingo dam) has not been set up; 3 (the weak layer) is under Spencer below; 4 and 5 (external load, pore pressure) follow with work package 10.
+
+## Spencer
+
+Tests in `crates/core/tests/spencer.rs`; the case files are `validation/acads/3a.toml`, `3b.toml` and `validation/fredlund-krahn/case1.toml`.
+
+Sources: the Slide2 "Slope Stability Verification Manual" of Rocscience (problems 7, 8 and 21) for the Spencer values and for the numbers of Fredlund and Krahn, and the GeoStudio "Slope Stability Verification Manual" (sections 2.7 and 2.8) for the coordinates of ACADS 3, which it prints in figure 19, and for its Morgenstern-Price values. **Neither Giam and Donald (1989) nor Fredlund and Krahn (1977), "Comparison of slope stability methods of analysis", Canadian Geotechnical Journal 14(3), was opened.**
+
+| Case | Published | Package | Accepted | Test |
+| --- | --- | --- | --- | --- |
+| Fredlund and Krahn, homogeneous slope, dry, circle of the paper, Spencer | 2.073 (paper), 2.075 (Slide2) | 2.075 | within 0.2 % of those | `fredlund_and_krahn_homogeneous_slope`, `fredlund_and_krahn_case_file` |
+| The same by Bishop | 2.080 (paper), 2.079 (Slide2) | 2.082 | same | same |
+| ACADS 3(b), weak layer, given slip surface, Spencer | 1.277 (Slide2); Morgenstern-Price 1.261 (SLOPE/W); referee 1.34 | 1.278 | within 1 % of 1.277 | `acads_3b_weak_layer_given_slip_surface`, `acads_cases_against_their_reference_file` |
+| ACADS 3(a), weak layer, search, Spencer | referee 1.24 to 1.27; 1.246 (Slide2); Morgenstern-Price 1.261 (SLOPE/W) | 1.255 | 1.24 to 1.27 | `acads_3a_weak_layer_search`, same |
+
+The referee value of 3(b), 1.34, is not reproduced by any of the three programs; the manuals give 1.26 to 1.29 for the rigorous methods.
+
+In 3(a) the two points of the slip plane inside the weak layer move along its base. With the lines along the middle of the layer the search gives 1.28: a search point has one line to move on (see the limitations).
+
+Fredlund and Krahn's cases with pore pressure (`ru` and a piezometric line) and their slope with a weak layer are not done: `ru` is not an input of the package, and the manual notes that the position of the weak layer differs between the authors who analysed it.
+
+Closed forms: the infinite slope dry, with cohesion, with flow parallel to it and under water, each within 3 % on a body whose ends are 2 % of its length (`infinite_slope_*`).
 
 ## Coupled with isotache1d
 

@@ -2,7 +2,7 @@
 //! output files, and `check` against `run`.
 
 use slipplane2d::Error;
-use slipplane_cli::{output, Case, CliError, Task};
+use slipplane_cli::{output, Answer, Case, CliError, Method, Task};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -53,12 +53,14 @@ fn acads_cases_against_their_reference_file() {
     let mut checked = 0;
     for line in reference.lines().filter(|l| !l.starts_with('#')).skip(1) {
         let cols: Vec<&str> = line.split(',').collect();
-        let (lo, hi): (f64, f64) = (cols[4].parse().unwrap(), cols[5].parse().unwrap());
-        let outcome = Case::load(&repo(&format!("validation/acads/{}.toml", cols[0]))).unwrap().run().unwrap();
-        assert!(outcome.best.fs > lo && outcome.best.fs < hi, "{}: F = {}, accepted {lo} to {hi}", cols[0], outcome.best.fs);
+        let (lo, hi): (f64, f64) = (cols[5].parse().unwrap(), cols[6].parse().unwrap());
+        let case = Case::load(&repo(&format!("validation/acads/{}.toml", cols[0]))).unwrap();
+        assert_eq!(format!("{:?}", case.method).to_lowercase(), cols[1]);
+        let fs = case.solve().unwrap().fs();
+        assert!(fs > lo && fs < hi, "{}: F = {fs}, accepted {lo} to {hi}", cols[0]);
         checked += 1;
     }
-    assert_eq!(checked, 2);
+    assert_eq!(checked, 4);
 }
 
 #[test]
@@ -148,7 +150,7 @@ fn bad_cases() -> Vec<(String, &'static str)> {
         (swap("gamma_sat = 17.0", "gamma_sat = 17.0\ncolour = \"brown\""), "parse: "),
         (swap("su = 20.0 }", "su = 20.0, phi = 3.0 }"), "parse: "),
         (swap("model = \"su\"", "model = \"cam_clay\""), "parse: "),
-        (swap("max_slice_width = 0.5", "method = \"spencer\""), "parse: "),
+        (swap("max_slice_width = 0.5", "method = \"janbu\""), "parse: "),
         (swap("gamma_unsat = 15.0\n", ""), "parse: "),
         // names and the pieces that belong together
         (swap("[[polygon]]\nsoil = \"clay\"", "[[polygon]]\nsoil = \"peat\""), "polygon 0: there is no soil 'peat'"),
@@ -158,8 +160,8 @@ fn bad_cases() -> Vec<(String, &'static str)> {
         (BASE[..BASE.find("[[polygon]]").unwrap()].to_string() + &BASE[BASE.find("[water]").unwrap()..], "the case has no geometry"),
         (swap("phreatic_level = 4.0", "phreatic_level = 4.0\nphreatic = [[0.0, 4.0], [40.0, 4.0]]"), "give either phreatic (a line) or phreatic_level"),
         (swap("phreatic_level = 4.0", "suction = true"), "give either phreatic (a line) or phreatic_level"),
-        (swap(circle, ""), "give either [circle], one slip circle, or [search]"),
-        (format!("{BASE}\n{search}"), "give either [circle], one slip circle, or [search]"),
+        (swap(circle, ""), "give one of [circle]"),
+        (format!("{BASE}\n{search}"), "give one of [circle]"),
         // water lines must span the model: a run could ask for them anywhere
         (swap("phreatic_level = 4.0", "phreatic = [[0.0, 4.0], [30.0, 4.0]]"), "water: phreatic runs from x = 0 to 30, but must span the model"),
         (
@@ -213,6 +215,7 @@ fn every_rule_of_the_case_file() {
 fn check_and_run_reject_the_same_files() {
     let dir = scratch("check");
     let mut cases = bad_cases();
+    cases.extend(bad_spencer_cases());
     cases.push((BASE.to_string(), ""));
     for (i, (text, _)) in cases.iter().enumerate() {
         let path = dir.join(format!("case{i}.toml"));
@@ -270,4 +273,103 @@ fn the_parts_of_a_case_reach_the_model() {
     assert!(water.suction() && water.reference_lines().len() == 1);
     assert_eq!(water.level(20.0).unwrap(), 5.0);
     assert!((water.pressure_from_heads(20.0, 1.0).unwrap() - slipplane2d::GAMMA_W * 7.0).abs() < 1e-12);
+}
+
+/// Fredlund and Krahn (1977), case 1, by Spencer and by Bishop on the
+/// circle of the paper. Published: 2.073 and 2.080 (paper), 2.075 and
+/// 2.079 (Slide2). Accepted: within 0.2 % of those.
+#[test]
+fn fredlund_and_krahn_case_file() {
+    let text = std::fs::read_to_string(repo("validation/fredlund-krahn/case1.toml")).unwrap();
+    let spencer = Case::from_toml(&text).unwrap();
+    assert_eq!(spencer.method, Method::Spencer);
+    let fs = spencer.solve().unwrap().fs();
+    assert!(fs > 2.073 * 0.998 && fs < 2.075 * 1.002, "Spencer F = {fs}");
+    // a Spencer case is not run as Bishop
+    assert!(spencer.run().is_err());
+    let bishop = Case::from_toml(&text.replace("method = \"spencer\"", "method = \"bishop\"")).unwrap();
+    let fs = bishop.run().unwrap().best.fs;
+    assert!(fs > 2.079 * 0.998 && fs < 2.080 * 1.002, "Bishop F = {fs}");
+}
+
+/// The files of a Spencer run, for one slip plane and for a search.
+#[test]
+fn spencer_writes_its_files() {
+    let case = Case::load(&repo("validation/acads/3b.toml")).unwrap();
+    let answer = case.solve().unwrap();
+    let Answer::Spencer(outcome) = &answer else { panic!("not a Spencer result") };
+    let dir = scratch("spencer");
+    let written = output::write_answer(&dir, &case, &answer).unwrap();
+    let names: Vec<String> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["result.csv", "slices.csv", "plane.csv", "thrust.csv", "polygons.csv", "surface.csv", "lines.csv"]);
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+
+    let result = read("result.csv");
+    let rows: Vec<Vec<&str>> = result.lines().map(|l| l.split(',').collect()).collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(&rows[0][..4], ["method", "factor_of_safety", "direction", "theta_deg"]);
+    assert_eq!((rows[1][0], rows[1][2]), ("spencer", "left"));
+    assert_eq!(rows[1][1].parse::<f64>().unwrap(), outcome.best.fs);
+    assert_eq!(read("plane.csv"), "x,y\n41.85,27.75\n44,26.5\n63.5,27\n73.31,40\n");
+    assert_eq!(read("thrust.csv").lines().count(), 1 + outcome.best.thrust.len());
+    let slices = read("slices.csv");
+    assert_eq!(slices.lines().count(), 1 + outcome.best.slices.len());
+    assert!(slices.lines().next().unwrap().ends_with("e_left,e_right,water_left,water_right"));
+    assert!(slices.contains("soil 2,mohr_coulomb"));
+
+    let summary = output::answer_summary(&case, &answer);
+    assert!(summary.contains("Spencer, one slip plane") && summary.contains("factor of safety  1.278"), "{summary}");
+    assert!(summary.contains("(41.85, 27.75) (44.00, 26.50)"));
+
+    // a search adds the overview: every slip plane with its points
+    let mut search = Case::load(&repo("validation/acads/3a.toml")).unwrap();
+    let Task::SpencerSearch(_, optimiser) = &mut search.task else { panic!("not a search") };
+    (optimiser.population, optimiser.generations) = (8, 2);
+    let answer = search.solve().unwrap();
+    let dir = scratch("spencer-search");
+    let written = output::write_answer(&dir, &search, &answer).unwrap();
+    assert_eq!(written.len(), 8);
+    let overview = std::fs::read_to_string(dir.join("overview.csv")).unwrap();
+    assert_eq!(overview.lines().next().unwrap(), "plane,point,x,y,factor_of_safety,reason");
+    assert!(overview.lines().count() > 1 + 4 * 8 && overview.lines().count() <= 1 + 4 * 24);
+    assert!(output::answer_summary(&search, &answer).contains("Spencer, search: 24 slip planes"));
+}
+
+/// The rules of a Spencer case, each with a part of its message.
+fn bad_spencer_cases() -> Vec<(String, &'static str)> {
+    let search = std::fs::read_to_string(repo("validation/acads/3a.toml")).unwrap();
+    let plane = std::fs::read_to_string(repo("validation/acads/3b.toml")).unwrap();
+    let swap = |text: &str, from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replace(from, to)
+    };
+    vec![
+        (swap(&search, "method = \"spencer\"", "method = \"janbu\""), "parse: "),
+        (swap(&search, "method = \"spencer\"", "method = \"bishop\""), "[spencer_search] needs method = \"spencer\""),
+        (swap(&plane, "method = \"spencer\"", "method = \"bishop\""), "[plane] needs method = \"spencer\""),
+        (swap(&search, "population = 40", "population = 2"), "population must be at least 4"),
+        (swap(&search, "generations = 60", "generations = 0"), "generations must be at least 1"),
+        (swap(&search, "seed = 1", "seed = -1"), "parse: "),
+        (swap(&search, "from = [30.0, 27.75]", "from = [30.0]"), "parse: "),
+        (swap(&search, "seed = 1", "seed = 1\nmutation = 0.5"), "parse: "),
+        (swap(&plane, "[[41.85, 27.75], [44.0, 26.5], [63.5, 27.0], [73.31, 40.0]]", "[[41.85, 27.75]]"), "at least 2 points"),
+        (swap(&plane, "[[41.85, 27.75], [44.0, 26.5]", "[[44.0, 26.5], [41.85, 27.75]"), "x"),
+        (format!("{plane}\n[circle]\nxc = 50.0\nyc = 50.0\nr = 25.0\n"), "give one of [circle]"),
+        (
+            format!("{}\n[search]\nxc = 50.0\nyc = 50.0\ntangent = 26.0\n", swap(&plane, "[plane]\npoints = [[41.85, 27.75], [44.0, 26.5], [63.5, 27.0], [73.31, 40.0]]", "")),
+            "[search] is the grid search of Bishop",
+        ),
+        (swap(&plane, "[plane]\npoints = [[41.85, 27.75], [44.0, 26.5], [63.5, 27.0], [73.31, 40.0]]", ""), "give one of [circle]"),
+    ]
+}
+
+#[test]
+fn every_rule_of_a_spencer_case() {
+    for (text, part) in bad_spencer_cases() {
+        let msg = message(&text);
+        assert!(msg.contains(part), "expected '{part}' in: {msg}");
+    }
+    // Spencer on a circle is fine
+    let circle = std::fs::read_to_string(repo("validation/fredlund-krahn/case1.toml")).unwrap();
+    assert!(matches!(Case::from_toml(&circle).unwrap().task, Task::Circle(_)));
 }

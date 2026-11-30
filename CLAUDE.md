@@ -10,9 +10,10 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP7 are done: geometry, slices, water, strength, Bishop
-with the grid search, the case file and the command line program, and the
-coupled run on an isotache1d settlement case. WP6 (the state that
+**Status:** WP0 to WP8 are done: geometry, slices, water, strength, Bishop
+with the grid search, Spencer with its search, the case file and the
+command line program, and the coupled run on an isotache1d settlement
+case. WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -41,6 +42,8 @@ Cargo workspace, as isotache1d.
     the soil column at an x, the total vertical stress at a point
   - `src/bishop.rs`   Bishop on a circle (`bishop`), the grid search with
     the moving grid and the safety overview (`bishop_search`), `Stage`
+  - `src/spencer.rs`  Spencer on any slip plane (`spencer`), the search
+    area and the seeded optimiser (`spencer_search`)
   - `src/slip.rs`     slip planes: circle or polyline
   - `src/slice.rs`    where a slip plane cuts the soil (`sliding_bodies`) and
     the slices above it (`slices`)
@@ -54,7 +57,9 @@ Cargo workspace, as isotache1d.
     calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
     (`water.rs`, with Archimedes on the sliding body), every strength
     model against its formula (`strength.rs`), Bishop against closed
-    forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), one test per validation rule
+    forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), Spencer
+    against the infinite slope, Fredlund and Krahn and ACADS 3, and its
+    optimiser against brute force (`spencer.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
 - `crates/couple` (`slipplane-couple`): a stage of the stability model
   from a state of an isotache1d run; depends on `core` and on the
@@ -74,7 +79,8 @@ Cargo workspace, as isotache1d.
     settlement case with the `isotache-cli` crate), the table of stages,
     `stages.csv` and a directory per stage
   - `tests/cases.rs`  the example, the ACADS cases, the output files, one
-    entry per rule of the case file, and `check` against `run`
+    entry per rule of the case file (`bad_cases()`, and
+    `bad_spencer_cases()` for a Spencer case), and `check` against `run`
   - `tests/coupled.rs` the coupled example (its factors of safety), its
     files, one entry per rule of the coupling file (`bad_couplings()`),
     `--check` against a run
@@ -93,15 +99,19 @@ Cargo workspace, as isotache1d.
   `docs/theory/water.md`: pore pressure and free water;
   `docs/theory/strength.md`: strength models and yield stress;
   `docs/theory/bishop.md`: Bishop, the grid search and its checks;
+  `docs/theory/spencer.md`: Spencer, its search and its checks;
   `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/case-file.md`: the case file, the commands and the
   output files; `docs/guide/coupled.md`: the coupled run, the coupling
   file and its output; `docs/guide/limitations.md`: what the package
   does not do
 
-- `validation/acads/`: ACADS problems 1(a) and 1(c) as case files, with
-  `reference.csv` (published values, their source, the accepted range);
-  a CLI test runs them
+- `validation/acads/`: ACADS problems 1(a), 1(c) (Bishop), 3(a) and 3(b)
+  (Spencer) as case files, with `reference.csv` (published values, their
+  source, the accepted range); a CLI test runs them
+- `validation/fredlund-krahn/case1.toml`: the homogeneous slope of
+  Fredlund and Krahn (1977) with the circle of the paper; a CLI test
+  runs it with Spencer and with Bishop
 - `validation/bishop-reference/`: `reference.py`, an independent
   calculation in pure Python (phi = 0 stability numbers, Bishop on one
   circle), and its output `reference.csv`; the Bishop tests quote it
@@ -125,7 +135,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4, 8 and 14 in WP7. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -270,6 +280,28 @@ and tested.
       not an error.
     - The stress check compares `sig_eff + pore pressure` of every cell
       with the weight of soil and water above it in the stage.
+
+15. **Spencer.** Effective interslice force of the left part on the
+    right part `(E, s E tan(theta))`, `s` = +1 for sliding to the left
+    and -1 to the right, one `theta` for all slices. Base forces act in
+    the middle of the base. The pore water pressure on the two sides of
+    a slice is a horizontal load of the slice, integrated along the side
+    (`side_water`); the inclination does not apply to it. Do not go back
+    to one angle on the total force: the infinite slope under water and
+    with parallel flow then fail. `F` and `theta` make the rest force
+    and the rest moment of the body zero, to `EQUILIBRIUM_TOLERANCE` =
+    1e-10 of the loads; Newton from `theta` = 0, and a slip plane that
+    does not converge is rejected (`NoConvergence`). The direction of
+    sliding is the sign of `sum((W + V) sin(alpha) - H cos(alpha))`. A
+    drained slice with a negative effective normal force keeps its
+    cohesion only (`no_tension`). `e_left`, `e_right` and the thrust
+    line are effective force and water together.
+    Search: a point per `SearchPoint`, the first and last on the surface;
+    differential evolution rand/1/bin with F = 0.7, CR = 0.9, reflection
+    at the bounds, own xorshift generator; all draws of a generation are
+    made before its slip planes are computed (see 9). A slip plane
+    without a result counts as infinitely bad. `on_bound` when a value
+    is within 1e-3 of 0 or 1.
 
 ## Rules for changes
 

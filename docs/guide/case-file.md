@@ -86,7 +86,7 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `method` | `"bishop"` | The only method so far |
+| `method` | `"bishop"` | `"bishop"` (circles) or `"spencer"` (any slip plane) |
 | `max_slice_width` | 0.5 | Largest slice width in m |
 | `direction` | `"both"` | `"left"`, `"right"` or `"both"`; circles that slide the other way are skipped |
 | `min_depth` | 0 | Slip planes whose highest slice is lower than this are skipped; 0 is no check |
@@ -95,9 +95,9 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 !!! warning
     In a slope of soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, with `F = tan(phi) / tan(slope)`. A search then ends on a sliver at the surface. Give `min_depth` to look for the deeper circles; the example does so, and a test shows what happens without it.
 
-## Slip circle or search
+## Slip circle, slip plane or search
 
-Exactly one of the two:
+Exactly one of the four tables `[circle]`, `[plane]`, `[search]` and `[spencer_search]`. With Bishop: `[circle]` or `[search]`.
 
 ```toml
 [circle]
@@ -116,6 +116,36 @@ move_grid = true                               # default
 
 A range is `{ min, max, n }` or one number. Every combination of a centre and a tangent line is one circle. See [Bishop](../theory/bishop.md) for the search and for what the moving grid does and does not do.
 
+With `method = "spencer"`: `[circle]`, or one slip plane through given points, or a search for the slip plane.
+
+```toml
+[plane]
+points = [[41.85, 27.75], [44.0, 26.5], [63.5, 27.0], [73.31, 40.0]]
+```
+
+The points go from left to right, at least two, and the first and the last lie on the surface.
+
+```toml
+[spencer_search]
+seed = 1            # default 0; the same seed gives the same search
+population = 40     # default 40, at least 4
+generations = 60    # default 80, at least 1
+
+[[spencer_search.point]]    # entry: on the surface, x between 30 and 43
+from = [30.0, 27.75]
+to = [43.0, 27.75]
+
+[[spencer_search.point]]    # a point of the slip plane: on the line from `from` to `to`
+from = [36.0, 26.51]
+to = [50.0, 26.51]
+
+[[spencer_search.point]]    # exit: on the surface again
+from = [62.0, 40.0]
+to = [83.0, 40.0]
+```
+
+One `[[spencer_search.point]]` per point of the slip plane, from left to right, at least two. The first and the last point lie on the surface, so only the x of their `from` and `to` counts. The search computes `population * (generations + 1)` slip planes. See [Spencer](../theory/spencer.md). `validation/acads/3a.toml` and `3b.toml` are complete cases.
+
 ## What `run` prints
 
 ```
@@ -128,6 +158,20 @@ note: the base angle was limited in 1 slices
 
 Notes follow when the base angle was limited or tension was cut off in some slices, and a warning when the lowest factor of safety lies on the edge of the grid.
 
+For Spencer (`slipplane run validation/acads/3b.toml`):
+
+```
+Spencer, one slip plane
+factor of safety  1.278   (slides to the left)
+interslice forces inclined at 10.7 degrees
+slip plane        (41.85, 27.75) (44.00, 26.50) (63.50, 27.00) (73.31, 40.00)
+body              x = 41.85 to 73.31, 128 slices
+note: tension was cut off in 4 slices (shear strength is the cohesion alone there)
+note: the thrust line lies outside the body at 15 of 127 slice boundaries
+```
+
+A search adds a warning when a point of the slip plane lies at an end of its search line.
+
 ## Output files
 
 All are CSV with a header line, written to the directory of `-o` (default `out`).
@@ -138,3 +182,14 @@ All are CSV with a header line, written to the directory of `-o` (default `out`)
 | `slices.csv` | Per slice: position, base, width, base angle, weight, total and effective vertical stress, pore pressure, effective normal stress, shear strength, soil, model, `c`, `tan_phi`, yield stress, and the two notes |
 | `overview.csv` | Only for a search: every circle with its factor of safety, or the reason it has none |
 | `polygons.csv`, `surface.csv`, `lines.csv` | The cross-section and the water lines, for the plot script |
+
+A Spencer run has no circle and writes these instead:
+
+| File | Content |
+| --- | --- |
+| `result.csv` | One line: factor of safety, direction, inclination of the interslice forces in degrees, number of slices and of slices without tension, what is left of the two equilibrium conditions, number of slip planes, and whether a point lies at an end of its search line |
+| `slices.csv` | As for Bishop without the base angle note, and with the horizontal interslice force on the left and the right side (`e_left`, `e_right`) and the part of it that is water (`water_left`, `water_right`) |
+| `plane.csv` | The points of the slip plane |
+| `thrust.csv` | The thrust line |
+| `overview.csv` | Only for a search: every slip plane, one line per point, with its factor of safety or the reason it has none |
+| `polygons.csv`, `surface.csv`, `lines.csv` | As above |
