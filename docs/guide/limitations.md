@@ -5,14 +5,24 @@ The package is under construction. This page lists what the parts that exist do 
 ## State of the package
 
 - Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file, from Rust and from Python, and so does the coupled run on an isotache1d settlement case (with Bishop). The Python package is not on PyPI.
-- Monte Carlo follows.
+- Monte Carlo over strength parameters works, alone and joint with the settlement model. FORM does not exist.
+
+## Monte Carlo
+
+- Parameters vary independently: no correlation between soils, between parameters, or between strength and settlement parameters of one soil.
+- A soil is uniform in a realisation: no spatial variability.
+- Unit weights, water, loads and geometry do not vary.
+- By default all realisations use the critical slip plane of the mean run. Another slip plane can be lower in a realisation; `search = true` looks for it, at the price of a search per realisation.
+- Small probabilities need many realisations. There is no FORM, no importance sampling and no model factor.
+- A joint run costs a settlement run per realisation.
+- POP varies only as state points of kind `pop`, and in a coupled run only in the settlement case.
 
 ## Python
 
 - The package is built from source; no wheels are published.
 - A case goes in as a dict or a file, never as objects: there are no Python classes for soils or geometry.
 - The overview of a Spencer search has the factors of safety only, not the points of every slip plane; the files of the command line program have them.
-- The settlement run inside `coupled` is not returned. Run `isotache-settlement` on the same case to look at it.
+- The settlement run inside `coupled` is not returned, and neither are the settlements of the realisations of `coupled_monte_carlo`. Run `isotache-settlement` on the same case to look at it.
 - The settlement model inside the package is the commit this repository depends on, which need not be the installed `isotache-settlement`.
 
 ## Case file

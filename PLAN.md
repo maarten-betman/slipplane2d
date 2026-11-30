@@ -223,7 +223,29 @@ Done: WP0 to WP8.
   - Not done: loads of the coupling file that settle the soil (put them
     in the settlement case), a search area that follows the settlement.
 
-Next: WP12 and WP13.
+- WP13: Monte Carlo over the strength parameters (`MonteCarlo`,
+  `Variation`, `statistics`), on a case (`slipplane mc`, `variation` in a
+  soil, `[monte_carlo]`) and joint with the settlement model
+  (`coupled_monte_carlo`, `slipplane coupled-mc`); Python `monte_carlo`
+  and `coupled_monte_carlo` (P1 to P3, N6). Decision 6: Monte Carlo
+  only. Done-when: zero variation reproduces the case, a seed is
+  reproducible, the median is near the case for a small spread; and the
+  lognormal closed form.
+  - The realisations run on the critical slip plane of the mean run
+    unless `search = true`. P1 does not say which; D-Stability also
+    fixes the slip plane in a probabilistic run.
+  - isotache1d keeps `MonteCarlo::realise` private, so the coupling
+    crate repeats its rules (`CoupledMonteCarlo::sections`) and a test
+    holds the two together bit for bit. If isotache1d changes its
+    draws, that test fails: then follow it, or ask for a public
+    function there.
+  - The coupled example with 200 realisations takes 80 s; the index of
+    polygons per strip of x (see the notes) would help, and was not
+    built.
+  - Not done: correlations, spatial variability, variation of unit
+    weights or water, FORM (decide now, see decision 6).
+
+Next: WP12, then WP14.
 
 Notes for later work packages:
 

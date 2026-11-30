@@ -1,7 +1,7 @@
 //! `slipplane`: compute a stability case from a TOML file.
 
 use clap::{Parser, Subcommand};
-use slipplane_cli::{coupled, output, Case, CliError, CoupledCase, Task};
+use slipplane_cli::{coupled, montecarlo, output, Case, CliError, CoupledCase, Task};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -29,6 +29,30 @@ enum Command {
     Check {
         /// Case file (TOML)
         case: PathBuf,
+    },
+    /// Monte Carlo over the strength parameters of a case
+    Mc {
+        /// Case file (TOML) with a `variation` in one or more soils
+        case: PathBuf,
+        /// Directory for the CSV files
+        #[arg(short, long, default_value = "out")]
+        out: PathBuf,
+        /// Print the result only, write no files
+        #[arg(long)]
+        no_files: bool,
+    },
+    /// Monte Carlo on a coupled run: one realisation drives both models
+    CoupledMc {
+        /// Settlement case file of isotache1d (TOML), with its variations
+        settlement: PathBuf,
+        /// Coupling file (TOML), with its variations and [monte_carlo]
+        coupling: PathBuf,
+        /// Directory for the CSV files
+        #[arg(short, long, default_value = "out")]
+        out: PathBuf,
+        /// Print the result only, write no files
+        #[arg(long)]
+        no_files: bool,
     },
     /// Slope stability on the states of an isotache1d settlement run
     Coupled {
@@ -95,6 +119,24 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                 c.geometry.polygons().len(),
                 if c.water.is_some() { "with water" } else { "no water" }
             );
+        }
+        Command::Mc { case, out, no_files } => {
+            let stages = Case::load_stages(&case)?;
+            let res = montecarlo::monte_carlo(&stages)?;
+            print!("{}", montecarlo::summary(&stages, &res));
+            if !no_files {
+                let written = montecarlo::write_all(&out, &stages, &res)?;
+                println!("{} files written to {}", written.len(), out.display());
+            }
+        }
+        Command::CoupledMc { settlement, coupling, out, no_files } => {
+            let c = CoupledCase::load(&settlement, &coupling)?;
+            let res = c.run_monte_carlo()?;
+            print!("{}", coupled::mc_summary(&c, &res));
+            if !no_files {
+                let written = coupled::write_mc(&out, &c, &res)?;
+                println!("{} files written to {}", written.len(), out.display());
+            }
         }
         Command::Coupled { settlement, coupling, out, no_files, check } => {
             let c = CoupledCase::load(&settlement, &coupling)?;

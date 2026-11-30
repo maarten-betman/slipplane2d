@@ -898,9 +898,58 @@ pub fn coupled_run_with(
     settings: &Settings,
     extras: &Extras,
 ) -> Result<CoupledResult, Error> {
-    let xs = coupling.verticals(section)?;
     search.validate()?;
     settings.validate()?;
+    let (xs, settlement, models) = stage_models(section, times, grid, coupling, extras)?;
+    let mut stages = Vec::with_capacity(models.len());
+    for (moment, t, model) in models {
+        let stage = model.stage();
+        let result = match search {
+            Search::Bishop(grid) => bishop_search(&stage, grid, settings).map(Found::Bishop),
+            Search::UpliftVan(area, optimiser) => uplift_van_search(&stage, area, optimiser, settings).map(Found::UpliftVan),
+            Search::Spencer(area, optimiser) => spencer_search(&stage, area, optimiser, settings).map(Found::Spencer),
+        };
+        let found = match result {
+            Ok(found) => Some(found),
+            Err(slipplane2d::Error::NoSlipPlane(_)) => None,
+            Err(e) => return Err(e.into()),
+        };
+        // the same slip plane with the other choice of `SuStress`
+        let fs_other = match &found {
+            None => None,
+            Some(found) => on_plane(&model.other_stage(), &found.plane(), settings)?,
+        };
+        stages.push(StageResult { t, moment, model, found, fs_other });
+    }
+    Ok(CoupledResult { xs, settlement, stages })
+}
+
+/// Factor of safety of one slip plane on a stage, by the method of its
+/// shape; `None` when it is rejected there.
+fn on_plane(stage: &Stage, plane: &SlipPlane, settings: &Settings) -> Result<Option<f64>, Error> {
+    let fs = match plane {
+        SlipPlane::Circle(circle) => bishop(stage, *circle, settings).map(|r| r.fs),
+        SlipPlane::Dual(dual) => uplift_van(stage, *dual, settings).map(|r| r.fs),
+        SlipPlane::Polyline(_) => spencer(stage, plane, settings).map(|r| r.fs),
+    };
+    match fs {
+        Ok(fs) => Ok(Some(fs)),
+        Err(slipplane2d::Error::Rejected(_)) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// The settlement run and the stage of every state of it, in order of
+/// time, with the loads and forbidden lines of `extras` on them.
+#[allow(clippy::type_complexity)]
+fn stage_models(
+    section: &Section,
+    times: &[f64],
+    grid: &TimeGrid,
+    coupling: &Coupling,
+    extras: &Extras,
+) -> Result<(Vec<f64>, SectionResult, Vec<(Moment, f64, StageModel)>), Error> {
+    let xs = coupling.verticals(section)?;
     extras.validate(section, coupling)?;
     require(!times.is_empty(), || "no times given".into())?;
     let t_end = grid.t_end.unwrap_or_else(|| times.iter().cloned().fold(0.0, f64::max));
@@ -926,41 +975,204 @@ pub fn coupled_run_with(
     let time_of = |s: &SectionState| s.verticals.first().map_or(0.0, |v| v.t);
     states.sort_by(|a, b| time_of(&a.1).total_cmp(&time_of(&b.1)));
 
-    let mut stages = Vec::with_capacity(states.len());
+    let mut models = Vec::with_capacity(states.len());
     for (moment, state) in &states {
         let mut model = build_stage(section, state, coupling)?;
         if !extras.is_empty() {
             model.add_extras(extras)?;
         }
-        let stage = model.stage();
-        let result = match search {
-            Search::Bishop(grid) => bishop_search(&stage, grid, settings).map(Found::Bishop),
-            Search::UpliftVan(area, optimiser) => uplift_van_search(&stage, area, optimiser, settings).map(Found::UpliftVan),
-            Search::Spencer(area, optimiser) => spencer_search(&stage, area, optimiser, settings).map(Found::Spencer),
-        };
-        let found = match result {
-            Ok(found) => Some(found),
-            Err(slipplane2d::Error::NoSlipPlane(_)) => None,
-            Err(e) => return Err(e.into()),
-        };
-        // the same slip plane with the other choice of `SuStress`
-        let other = model.other_stage();
-        let fs_other = match &found {
-            None => None,
-            Some(found) => {
-                let fs = match found {
-                    Found::Bishop(s) => bishop(&other, s.best.circle, settings).map(|r| r.fs),
-                    Found::UpliftVan(s) => uplift_van(&other, s.best.plane, settings).map(|r| r.fs),
-                    Found::Spencer(s) => spencer(&other, &s.best.plane, settings).map(|r| r.fs),
-                };
-                match fs {
-                    Ok(fs) => Some(fs),
-                    Err(slipplane2d::Error::Rejected(_)) => None,
-                    Err(e) => return Err(e.into()),
-                }
-            }
-        };
-        stages.push(StageResult { t: time_of(state), moment: *moment, model, found, fs_other });
+        models.push((*moment, time_of(state), model));
     }
-    Ok(CoupledResult { xs, settlement, stages })
+    Ok((xs, settlement, models))
+}
+
+/// Monte Carlo on a coupled run. One realisation drives both models: its
+/// settlement parameters (those of `isotache1d::MonteCarlo`) give the
+/// geometry, the pore pressure and the yield stress, and its strength
+/// parameters the strength on them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoupledMonteCarlo {
+    pub realisations: usize,
+    pub seed: u64,
+    /// Coefficients of variation of the settlement parameters, per soil
+    /// of the settlement case. Its `realisations` and `seed` are not
+    /// used: those above hold for both models.
+    pub settlement: isotache1d::MonteCarlo,
+    /// Coefficients of variation of the strength, per soil name of the
+    /// coupling (the fill included). POP varies in the settlement case.
+    pub strength: Vec<(String, slipplane2d::Variation)>,
+    /// Search the slip plane in every realisation, instead of taking the
+    /// critical one of the run with the mean values.
+    pub search: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct CoupledMc {
+    /// the run with the mean values
+    pub deterministic: CoupledResult,
+    /// factor of safety per stage and per realisation
+    pub values: Vec<Vec<Option<f64>>>,
+    /// per stage
+    pub statistics: Vec<slipplane2d::Statistics>,
+    /// realisations in which a parameter was held at its limit
+    pub clamped: usize,
+}
+
+/// The strength draws use another stream than the settlement draws of the
+/// same seed: the two generators are the same, and the same numbers would
+/// tie the permeability to the cohesion.
+const STRENGTH_STREAM: u64 = 0x5EED_0F57_4E46_7481_u64;
+
+impl CoupledMonteCarlo {
+    fn strength_mc(&self, coupling: &Coupling) -> Result<slipplane2d::MonteCarlo, Error> {
+        let mut variations = Vec::new();
+        for (i, (name, v)) in self.strength.iter().enumerate() {
+            let index = if *name == coupling.fill.name { Some(0) } else { coupling.soils.iter().position(|s| s.name == *name).map(|p| p + 1) };
+            let index = index.ok_or_else(|| Error::Coupling(format!("monte carlo: '{name}' is not the fill or a soil of the coupling")))?;
+            require(self.strength[..i].iter().all(|(other, _)| other != name), || format!("monte carlo: soil '{name}' is listed twice"))?;
+            require(v.pop == 0.0, || format!("monte carlo: the POP of soil '{name}' varies in the settlement case, not in the coupling"))?;
+            variations.push((index, *v));
+        }
+        Ok(slipplane2d::MonteCarlo { realisations: self.realisations, seed: self.seed ^ STRENGTH_STREAM, variations })
+    }
+
+    /// The fill and the soils of the coupling as soils of the core, the
+    /// fill first.
+    fn soils(coupling: &Coupling) -> Vec<Soil> {
+        let soil = |name: &str, strength: &Strength, above: &Option<Strength>| Soil {
+            strength_above: above.clone(),
+            ..Soil::new(name, 1.0, 1.0, strength.clone())
+        };
+        let mut out = vec![soil(&coupling.fill.name, &coupling.fill.strength, &coupling.fill.strength_above)];
+        out.extend(coupling.soils.iter().map(|s| soil(&s.name, &s.strength, &s.strength_above)));
+        out
+    }
+
+    pub fn validate(&self, section: &Section, coupling: &Coupling) -> Result<(), Error> {
+        require(self.realisations >= 1, || "monte carlo: needs at least one realisation".into())?;
+        self.settlement_mc().validate(section)?;
+        self.strength_mc(coupling)?.validate(&Self::soils(coupling))?;
+        let varies = self.strength.iter().any(|(_, v)| !v.is_zero())
+            || self.settlement.variations.iter().any(|(_, v)| [v.kv, v.kh, v.b, v.c, v.pop].iter().any(|c| *c != 0.0));
+        require(varies, || "monte carlo: no soil has a variation, in the settlement case or in the coupling".into())
+    }
+
+    fn settlement_mc(&self) -> isotache1d::MonteCarlo {
+        isotache1d::MonteCarlo { realisations: self.realisations, seed: self.seed, residual: None, variations: self.settlement.variations.clone() }
+    }
+
+    /// The settlement case of every realisation, and whether b or POP was
+    /// held at its limit. The draws and the rules are those of
+    /// `isotache1d::monte_carlo` (its convention 10): four numbers per
+    /// soil and realisation, in the order permeability, b, c, POP. A test
+    /// holds the two together.
+    pub fn sections(&self, section: &Section) -> Vec<(Section, bool)> {
+        use isotache1d::montecarlo::{lognormal_factor, Rng};
+        use isotache1d::{Material, Precon};
+        let mut rng = Rng::new(self.seed);
+        (0..self.realisations)
+            .map(|_| {
+                let mut out = section.clone();
+                let mut clamped = false;
+                for (name, v) in &self.settlement.variations {
+                    let (zk, zb, zc, zpop) = (rng.normal(), rng.normal(), rng.normal(), rng.normal());
+                    for soil in out.layers.iter_mut().map(|l| &mut l.soil).filter(|s| &s.name == name) {
+                        let (fv, fh) = (lognormal_factor(v.kv, zk), lognormal_factor(v.kh, zk));
+                        if soil.ch.is_none() {
+                            soil.ch = soil.cv;
+                        }
+                        for k in soil.kv.iter_mut().chain(&mut soil.cv) {
+                            *k *= fv;
+                        }
+                        for k in soil.kh.iter_mut().chain(&mut soil.ch) {
+                            *k *= fh;
+                        }
+                        let (a, b, c) = match &mut soil.model {
+                            Material::Abc(m) => (m.a, &mut m.b, &mut m.c),
+                            Material::NenBjerrum(m) => (m.rr, &mut m.cr, &mut m.c_alpha),
+                        };
+                        *b *= lognormal_factor(v.b, zb);
+                        if *b < 1.001 * a {
+                            *b = 1.001 * a;
+                            clamped = true;
+                        }
+                        *c *= lognormal_factor(v.c, zc);
+                        if let Precon::Pop(pop) = &mut soil.precon {
+                            *pop += v.pop * *pop * zpop;
+                            if *pop < 0.0 {
+                                *pop = 0.0;
+                                clamped = true;
+                            }
+                        }
+                    }
+                }
+                (out, clamped)
+            })
+            .collect()
+    }
+
+    /// The coupling of every realisation, and whether a strength
+    /// parameter was held at its limit.
+    pub fn couplings(&self, coupling: &Coupling) -> Result<Vec<(Coupling, bool)>, Error> {
+        let mc = self.strength_mc(coupling)?;
+        let soils = Self::soils(coupling);
+        Ok(mc
+            .draws()
+            .iter()
+            .map(|draws| {
+                let realised = mc.realise(&soils, draws);
+                let mut out = coupling.clone();
+                out.fill.strength = realised.soils[0].strength.clone();
+                out.fill.strength_above = realised.soils[0].strength_above.clone();
+                for (soil, r) in out.soils.iter_mut().zip(&realised.soils[1..]) {
+                    soil.strength = r.strength.clone();
+                    soil.strength_above = r.strength_above.clone();
+                }
+                (out, realised.clamped)
+            })
+            .collect())
+    }
+}
+
+/// Run a coupled case with its mean values, and then once per
+/// realisation of `mc`. The stages are those of `coupled_run_with`.
+#[allow(clippy::too_many_arguments)]
+pub fn coupled_monte_carlo(
+    section: &Section,
+    times: &[f64],
+    grid: &TimeGrid,
+    coupling: &Coupling,
+    search: &Search,
+    settings: &Settings,
+    extras: &Extras,
+    mc: &CoupledMonteCarlo,
+) -> Result<CoupledMc, Error> {
+    mc.validate(section, coupling)?;
+    let deterministic = coupled_run_with(section, times, grid, coupling, search, settings, extras)?;
+    let planes: Vec<Option<SlipPlane>> = deterministic.stages.iter().map(|s| s.found.as_ref().map(Found::plane)).collect();
+    let sections = mc.sections(section);
+    let couplings = mc.couplings(coupling)?;
+    // the time grid of the mean run, so that every realisation has the same stages
+    let grid = TimeGrid { t_end: Some(grid.t_end.unwrap_or_else(|| times.iter().cloned().fold(0.0, f64::max))), ..*grid };
+    let rows = slipplane2d::in_parallel(mc.realisations, |r| -> Result<(Vec<Option<f64>>, bool), Error> {
+        let ((section, a), (coupling, b)) = (&sections[r], &couplings[r]);
+        let row: Vec<Option<f64>> = if mc.search {
+            coupled_run_with(section, times, &grid, coupling, search, settings, extras)?.stages.iter().map(StageResult::fs).collect()
+        } else {
+            let (_, _, models) = stage_models(section, times, &grid, coupling, extras)?;
+            let mut row = Vec::with_capacity(models.len());
+            for ((_, _, model), plane) in models.iter().zip(&planes) {
+                row.push(match plane {
+                    Some(plane) => on_plane(&model.stage(), plane, settings)?,
+                    None => None,
+                });
+            }
+            row
+        };
+        require(row.len() == planes.len(), || format!("monte carlo: realisation {r} has {} stages, the mean run {}", row.len(), planes.len()))?;
+        Ok((row, *a || *b))
+    })?;
+    let values: Vec<Vec<Option<f64>>> = (0..planes.len()).map(|i| rows.iter().map(|(row, _)| row[i]).collect()).collect();
+    let statistics = values.iter().map(|v| slipplane2d::statistics(v)).collect();
+    Ok(CoupledMc { deterministic, values, statistics, clamped: rows.iter().filter(|r| r.1).count() })
 }

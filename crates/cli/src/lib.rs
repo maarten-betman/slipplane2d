@@ -2,6 +2,7 @@
 //!
 //! - `input`:  the TOML case file and its conversion to core types
 //! - `output`: the summary on the screen and the CSV files
+//! - `montecarlo`: Monte Carlo on a case, its table and its files
 //! - `coupled`: a coupled run on an isotache1d settlement case: its second
 //!   case file, the run and its files
 //!
@@ -9,6 +10,7 @@
 
 pub mod coupled;
 pub mod input;
+pub mod montecarlo;
 pub mod output;
 
 pub use coupled::CoupledCase;

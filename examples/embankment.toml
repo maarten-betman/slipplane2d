@@ -28,6 +28,9 @@ gamma_unsat = 10.5
 gamma_sat = 10.5
 # Undrained: su = s * sigma_v' * (sigma_y' / sigma_v')^m
 strength = { model = "shansep", s = 0.40, m = 0.85 }
+# Optional, for `slipplane mc`: coefficients of variation of c, phi, s, m,
+# su and pop. A parameter that is not named does not vary.
+variation = { s = 0.15, pop = 0.3 }
 # Optional: another model at and above the phreatic line.
 strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }
 
@@ -36,6 +39,7 @@ name = "clay"
 gamma_unsat = 15.0
 gamma_sat = 15.0
 strength = { model = "shansep", s = 0.25, m = 0.80 }
+variation = { s = 0.15, pop = 0.3 }
 # Other undrained models:
 #   { model = "su", su = 12.0, y_ref = -2.0, increase = 1.5 }   su at y_ref, plus kPa per metre below it
 #   { model = "su_table", table = [[10.0, 8.0], [50.0, 20.0]], m = 1.0 }   [sigma_v', su] points
@@ -116,3 +120,11 @@ move_grid = true            # extend the grid while the minimum is on its edge
 # xc = 10.0
 # yc = 8.0
 # r = 12.0
+
+# Monte Carlo over the soils that have a `variation`:
+#   cargo run --release -- mc examples/embankment.toml
+[monte_carlo]
+realisations = 2000         # default 1000
+seed = 1                    # default 0; the same seed gives the same result
+# search = false            # true: search the slip plane in every realisation
+                            # (slow); false: the critical one of the case

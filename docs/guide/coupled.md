@@ -120,6 +120,28 @@ points = [[9.0, 0.5], [9.0, -6.0]]
 
 The keys are those of a [plain case](case-file.md#loads-consolidation-and-forbidden-lines), except that a line load has no `y`. In a soil that is not consolidated under a load, the stress of the load is added to the pore pressure of the settlement run. With `su_stress = "settlement"` the undrained strength does not depend on the stress of the slices, so the degree matters for drained soil and for `su_stress = "slices"` only.
 
+### Monte Carlo
+
+```
+slipplane coupled-mc <settlement.toml> <coupling.toml> [-o out] [--no-files]
+```
+
+One realisation drives both models. The settlement parameters vary as the settlement case says (`variation = { kv, kh, b, c, pop }` in its soils), the strength parameters as the coupling file says:
+
+```toml
+[[soil]]
+name = "clay"
+strength = { model = "shansep", s = 0.25, m = 0.80 }
+variation = { s = 0.15 }      # c, phi, s, m, su; also in [fill]
+
+[monte_carlo]
+realisations = 200   # default 1000
+seed = 1
+search = false       # true: a search in every realisation
+```
+
+`pop` is not a key here: the POP varies in the settlement case. `realisations` and `seed` of the coupling file hold for both models; those of the settlement case are not used. The command prints one line per stage with the factor of safety of the mean run, P5, P50, P95, the mean and the share below 1, and writes `montecarlo.csv` and `realisations.csv`. Every realisation runs the settlement model once, so count on a second per realisation and per core for a case like the example. See [Monte Carlo](../theory/montecarlo.md).
+
 ### In the settlement case
 
 - `settings.submergence = true` makes the two models agree on the weight of fill that has gone under water.

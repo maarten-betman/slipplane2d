@@ -697,3 +697,157 @@ fn forbidden_lines_and_zones_hold_in_a_coupled_run() {
     let start = z.search().unwrap().best.slices[0].slice.x_left;
     assert!(start >= entry - 6.0 && start <= entry - 2.0 && z.fs().unwrap() > free.fs().unwrap());
 }
+
+fn settlement_variations() -> isotache1d::MonteCarlo {
+    let v = isotache1d::Variation { kv: 0.5, kh: 0.5, b: 0.15, c: 0.2, pop: 0.3 };
+    isotache1d::MonteCarlo { realisations: 1, seed: 0, residual: None, variations: vec![("peat".into(), v), ("clay".into(), v)] }
+}
+
+fn joint(realisations: usize, seed: u64, strength: f64) -> CoupledMonteCarlo {
+    let s = slipplane2d::Variation { s: strength, c: strength, phi: strength, ..Default::default() };
+    CoupledMonteCarlo {
+        realisations,
+        seed,
+        settlement: settlement_variations(),
+        strength: vec![("fill".into(), s), ("peat".into(), s), ("clay".into(), s)],
+        search: false,
+    }
+}
+
+/// The settlement cases of a joint Monte Carlo are those isotache1d makes
+/// for the same seed: its percentiles of settlement come out of them bit
+/// for bit.
+#[test]
+fn the_settlement_realisations_are_those_of_isotache1d() {
+    let section = example_section();
+    let mc = joint(12, 5, 0.1);
+    let (xs, times) = ([0.0, 8.0], [100.0, 2000.0]);
+    let theirs = isotache1d::monte_carlo(
+        &section,
+        &xs,
+        &times,
+        EXAMPLE_DT0,
+        EXAMPLE_GROWTH,
+        EXAMPLE_DT_MAX,
+        &isotache1d::MonteCarlo { realisations: 12, seed: 5, ..settlement_variations() },
+    )
+    .unwrap();
+    let sections = mc.sections(&section);
+    assert_eq!(sections.len(), 12);
+    let runs: Vec<Vec<Vec<f64>>> =
+        sections.iter().map(|(s, _)| s.run(&xs, &times, EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap().settlement).collect();
+    for ix in 0..xs.len() {
+        for it in 0..times.len() {
+            let mut values: Vec<f64> = runs.iter().map(|r| r[ix][it]).collect();
+            values.sort_by(f64::total_cmp);
+            let q = |p: f64| slipplane2d::montecarlo::quantile(&values, p);
+            let t = theirs.settlement[ix][it];
+            assert_eq!((q(0.05), q(0.5), q(0.95)), (t.p5, t.p50, t.p95), "x = {}, t = {}", xs[ix], times[it]);
+        }
+    }
+    assert_eq!(sections.iter().filter(|s| s.1).count(), theirs.clamped);
+    // without variation the case is the case, and the strengths are the strengths
+    let none = CoupledMonteCarlo { settlement: isotache1d::MonteCarlo { variations: Vec::new(), ..settlement_variations() }, strength: Vec::new(), ..mc.clone() };
+    assert!(none.sections(&section).iter().all(|(s, clamped)| format!("{s:?}") == format!("{section:?}") && !clamped));
+    let fixed = joint(4, 5, 0.0);
+    assert!(fixed.couplings(&example_coupling()).unwrap().iter().all(|(c, clamped)| *c == example_coupling() && !clamped));
+}
+
+/// One realisation drives both models: its factor of safety is that of
+/// its own settlement run with its own strengths, on the critical circle
+/// of the mean run.
+#[test]
+fn a_joint_realisation_is_its_own_coupled_run() {
+    let section = example_section();
+    let coupling = example_coupling();
+    let (grid, settings, none) = (example_time_grid(), to_the_right(), Extras::default());
+    let search = Search::Bishop(example_grid());
+    let times = [400.0];
+    let mc = joint(8, 3, 0.1);
+    let res = coupled_monte_carlo(&section, &times, &grid, &coupling, &search, &settings, &none, &mc).unwrap();
+    let n = res.deterministic.stages.len();
+    assert!(n >= 3 && res.values.len() == n && res.values.iter().all(|v| v.len() == 8) && res.statistics.len() == n);
+
+    // realisation 5 by hand
+    let (sections, couplings) = (mc.sections(&section), mc.couplings(&coupling).unwrap());
+    let own = coupled_run_with(&sections[5].0, &times, &TimeGrid { t_end: Some(400.0), ..grid }, &couplings[5].0, &search, &settings, &none).unwrap();
+    assert_eq!(own.stages.len(), n);
+    let mut differs = 0;
+    for (i, (stage, mean)) in own.stages.iter().zip(&res.deterministic.stages).enumerate() {
+        let Some(found) = &mean.found else {
+            assert_eq!(res.values[i][5], None);
+            continue;
+        };
+        let SlipPlane::Circle(circle) = found.plane() else { panic!("not a circle") };
+        let by_hand = bishop(&stage.model.stage(), circle, &settings).unwrap().fs;
+        assert_eq!(res.values[i][5], Some(by_hand), "stage {i}");
+        differs += ((by_hand / found.fs() - 1.0).abs() > 1e-3) as usize;
+        // both models moved: another settlement, another strength
+        assert!(stage.model.max_settlement.0 != mean.model.max_settlement.0);
+    }
+    assert!(differs >= 2);
+    assert!(couplings[5].0 != coupling);
+
+    // the same seed gives the same run; another seed another
+    let again = coupled_monte_carlo(&section, &times, &grid, &coupling, &search, &settings, &none, &mc).unwrap();
+    assert_eq!(again.values, res.values);
+    let other = coupled_monte_carlo(&section, &times, &grid, &coupling, &search, &settings, &none, &joint(8, 4, 0.1)).unwrap();
+    assert_ne!(other.values, res.values);
+    // the strength draws are not the settlement draws of the same seed
+    let strength_only = CoupledMonteCarlo { settlement: isotache1d::MonteCarlo { variations: Vec::new(), ..settlement_variations() }, ..mc.clone() };
+    assert_eq!(strength_only.couplings(&coupling).unwrap(), couplings);
+
+    // what is refused
+    let refused = |mc: CoupledMonteCarlo, part: &str| match coupled_monte_carlo(&section, &times, &grid, &coupling, &search, &settings, &none, &mc) {
+        Err(e) => assert!(e.to_string().contains(part), "'{e}' does not mention '{part}'"),
+        Ok(_) => panic!("expected an error with '{part}'"),
+    };
+    refused(CoupledMonteCarlo { realisations: 0, ..mc.clone() }, "at least one realisation");
+    refused(joint(4, 1, 0.0).without_settlement(), "no soil has a variation");
+    let mut bad = mc.clone();
+    bad.strength[1].0 = "loam".into();
+    refused(bad, "'loam' is not the fill or a soil of the coupling");
+    let mut bad = mc.clone();
+    bad.strength[1].1.pop = 0.2;
+    refused(bad, "varies in the settlement case");
+    let mut bad = mc.clone();
+    bad.strength.push(bad.strength[0].clone());
+    refused(bad, "listed twice");
+    let mut bad = mc.clone();
+    bad.settlement.variations[0].0 = "veen".into();
+    refused(bad, "veen");
+}
+
+trait WithoutSettlement {
+    fn without_settlement(self) -> Self;
+}
+
+impl WithoutSettlement for CoupledMonteCarlo {
+    fn without_settlement(mut self) -> Self {
+        self.settlement.variations.clear();
+        self
+    }
+}
+
+/// With a small spread the median is the value of the mean run.
+#[test]
+fn a_small_spread_stays_near_the_mean_run() {
+    let section = example_section();
+    let (grid, settings, none) = (example_time_grid(), to_the_right(), Extras::default());
+    let search = Search::Bishop(example_grid());
+    let small = isotache1d::Variation { kv: 0.02, kh: 0.02, b: 0.01, c: 0.01, pop: 0.02 };
+    let s = slipplane2d::Variation { s: 0.02, phi: 0.02, ..Default::default() };
+    let mc = CoupledMonteCarlo {
+        realisations: 24,
+        seed: 7,
+        settlement: isotache1d::MonteCarlo { realisations: 1, seed: 0, residual: None, variations: vec![("peat".into(), small), ("clay".into(), small)] },
+        strength: vec![("fill".into(), s), ("peat".into(), s), ("clay".into(), s)],
+        search: false,
+    };
+    let res = coupled_monte_carlo(&section, &[400.0], &grid, &example_coupling(), &search, &settings, &none, &mc).unwrap();
+    for (stage, st) in res.deterministic.stages.iter().zip(&res.statistics) {
+        let Some(fs) = stage.fs() else { continue };
+        assert!((st.p50 / fs - 1.0).abs() < 0.02, "t = {}: P50 {} against {fs}", stage.t, st.p50);
+        assert!(st.p5 < st.p50 && st.p50 < st.p95 && st.p95 / st.p5 < 1.15 && st.without_result == 0);
+    }
+}

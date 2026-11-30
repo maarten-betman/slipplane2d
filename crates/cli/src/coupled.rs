@@ -6,13 +6,16 @@
 //! strength of every soil, the fill, the search and a few settings. The
 //! geometry is not given twice; soil names link the two files.
 
-use crate::input::{invalid, ForbiddenLineIn, SearchIn, SettingsIn, SpencerSearchIn, StrengthIn, UniformLoadIn, UpliftVanSearchIn};
+use crate::input::{
+    invalid, ForbiddenLineIn, MonteCarloIn, SearchIn, SettingsIn, SpencerSearchIn, StrengthIn, UniformLoadIn, UpliftVanSearchIn,
+    VariationIn,
+};
 use crate::{output, Answer, Case, CliError, Method, Outcome, SpencerOutcome, Task, UpliftVanOutcome};
 use serde::Deserialize;
 use slipplane2d::{base_strength, forbidden_line, BaseStrength, Settings, Slice};
 use slipplane_couple::{
-    coupled_run_with, CoupledResult, Coupling, ExtraLine, ExtraUniform, Extras, FillSoil, Found, Moment, Search, SoilStrength,
-    StageResult, SuStress, TimeGrid, DEFAULT_MAX_BAND, DEFAULT_MERGE,
+    coupled_monte_carlo, coupled_run_with, CoupledMc, CoupledMonteCarlo, CoupledResult, Coupling, ExtraLine, ExtraUniform, Extras,
+    FillSoil, Found, Moment, Search, SoilStrength, StageResult, SuStress, TimeGrid, DEFAULT_MAX_BAND, DEFAULT_MERGE,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -36,6 +39,7 @@ struct CouplingFile {
     line_load: Vec<LineLoadIn>,
     #[serde(default)]
     forbidden_line: Vec<ForbiddenLineIn>,
+    monte_carlo: Option<MonteCarloIn>,
 }
 
 /// A line load of a coupled run: it stands on the settled surface, so it
@@ -61,6 +65,7 @@ struct FillIn {
     gamma_sat: f64,
     strength: StrengthIn,
     strength_above: Option<StrengthIn>,
+    variation: Option<VariationIn>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +74,7 @@ struct SoilIn {
     name: String,
     strength: StrengthIn,
     strength_above: Option<StrengthIn>,
+    variation: Option<VariationIn>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -135,6 +141,9 @@ pub struct CoupledCase {
     pub search: Search,
     /// loads and forbidden lines that are not in the settlement case
     pub extras: Extras,
+    /// Monte Carlo: the variations of the settlement case and of the
+    /// coupling, and the `[monte_carlo]` table of the coupling file
+    pub monte_carlo: CoupledMonteCarlo,
     pub settings: Settings,
     /// the verticals of the run
     pub xs: Vec<f64>,
@@ -166,6 +175,17 @@ impl CoupledCase {
     {
         let file = CouplingFile::deserialize(coupling).map_err(|e| CliError::Parse(e.to_string()))?;
 
+        let mut strength: Vec<(String, slipplane2d::Variation)> = Vec::new();
+        strength.extend(file.fill.variation.map(|v| (file.fill.name.clone(), v.into())));
+        strength.extend(file.soil.iter().filter_map(|s| s.variation.map(|v| (s.name.clone(), v.into()))));
+        let mc = &file.monte_carlo;
+        let monte_carlo = CoupledMonteCarlo {
+            realisations: mc.as_ref().map_or(1000, |m| m.realisations),
+            seed: mc.as_ref().map_or(0, |m| m.seed),
+            settlement: case.monte_carlo.clone(),
+            strength,
+            search: mc.as_ref().is_some_and(|m| m.search),
+        };
         let c = file.coupling;
         let coupling = Coupling {
             fill: FillSoil {
@@ -251,7 +271,31 @@ impl CoupledCase {
             let state = res.state(&case.section, 0).ok_or_else(|| CliError::Coupled("the settlement case has no state after its first time step".into()))?;
             slipplane_couple::build_stage(&case.section, &state, &coupling)?.add_extras(&extras)?;
         }
-        Ok(CoupledCase { section: case.section, times, grid, coupling, method, search, extras, settings, xs })
+        // The Monte Carlo is checked when the file has its table or a
+        // variation; a file without them is not a bad file.
+        let has_variation = monte_carlo.strength.iter().any(|(_, v)| !v.is_zero()) || !monte_carlo.settlement.variations.is_empty();
+        if mc.is_some() || !monte_carlo.strength.is_empty() {
+            if has_variation {
+                monte_carlo.validate(&case.section, &coupling)?;
+            } else {
+                return Err(invalid("monte carlo: no soil has a variation, in the settlement case or in the coupling".into()));
+            }
+        }
+        Ok(CoupledCase { section: case.section, times, grid, coupling, method, search, extras, monte_carlo, settings, xs })
+    }
+
+    /// The Monte Carlo of the coupled run.
+    pub fn run_monte_carlo(&self) -> Result<CoupledMc, CliError> {
+        Ok(coupled_monte_carlo(
+            &self.section,
+            &self.times,
+            &self.grid,
+            &self.coupling,
+            &self.search,
+            &self.settings,
+            &self.extras,
+            &self.monte_carlo,
+        )?)
     }
 
     pub fn run(&self) -> Result<CoupledResult, CliError> {
@@ -274,6 +318,9 @@ impl CoupledCase {
             loads: st.model.loads.clone(),
             forbidden: st.model.forbidden.clone(),
             history: Vec::new(),
+            state_spec: None,
+            monte_carlo: slipplane2d::MonteCarlo { realisations: 1, seed: 0, variations: Vec::new() },
+            mc_search: false,
             settings: self.settings,
             method: self.method,
             task,
@@ -441,6 +488,100 @@ pub fn write_all(dir: &Path, case: &CoupledCase, res: &CoupledResult) -> Result<
             std::fs::write(&path, text).map_err(|e| io(&path, e))?;
             written.push(path);
         }
+    }
+    Ok(written)
+}
+
+/// What `coupled-mc` prints: one line per stage.
+pub fn mc_summary(case: &CoupledCase, res: &CoupledMc) -> String {
+    let mut s = String::new();
+    let mc = &case.monte_carlo;
+    let _ = writeln!(
+        s,
+        "coupled Monte Carlo: {} realisations, seed {}, {}",
+        mc.realisations,
+        mc.seed,
+        if mc.search { "a search in every realisation" } else { "on the critical slip plane of the mean run" }
+    );
+    let _ = writeln!(s, "{:>5} {:>12}  {:<16} {:>8} {:>8} {:>8} {:>8} {:>8} {:>9}", "stage", "t [day]", "state", "F", "P5", "P50", "P95", "mean", "F < 1");
+    let number = |v: f64| if v.is_nan() { "-".to_string() } else { format!("{v:.3}") };
+    for (i, (st, stats)) in res.deterministic.stages.iter().zip(&res.statistics).enumerate() {
+        let below = if stats.below_one.is_nan() { "-".to_string() } else { format!("{:.1} %", 100.0 * stats.below_one) };
+        let _ = writeln!(
+            s,
+            "{:>5} {:>12.3}  {:<16} {:>8} {:>8} {:>8} {:>8} {:>8} {:>9}",
+            i,
+            st.t,
+            moment(st.moment).0,
+            number(st.fs().unwrap_or(f64::NAN)),
+            number(stats.p5),
+            number(stats.p50),
+            number(stats.p95),
+            number(stats.mean),
+            below
+        );
+    }
+    let missing: usize = res.deterministic.stages.iter().zip(&res.statistics).filter(|(st, _)| st.fs().is_some()).map(|(_, stats)| stats.without_result).sum();
+    if missing > 0 {
+        let _ = writeln!(s, "note: {missing} factors of safety are missing (no slip plane in that realisation); they are left out of the statistics");
+    }
+    if res.clamped > 0 {
+        let _ = writeln!(s, "note: in {} realisations a parameter was held at its limit", res.clamped);
+    }
+    s
+}
+
+/// `montecarlo.csv` of a coupled run: one line per stage.
+pub fn mc_csv(case: &CoupledCase, res: &CoupledMc) -> String {
+    let mut s = String::from("stage,t_day,state,factor_of_safety,p5,p50,p95,mean,share_below_1,realisations,without_result,clamped,search\n");
+    let opt = |v: f64| if v.is_nan() { String::new() } else { v.to_string() };
+    for (i, (st, stats)) in res.deterministic.stages.iter().zip(&res.statistics).enumerate() {
+        let _ = writeln!(
+            s,
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            i,
+            st.t,
+            moment(st.moment).0,
+            opt(st.fs().unwrap_or(f64::NAN)),
+            opt(stats.p5),
+            opt(stats.p50),
+            opt(stats.p95),
+            opt(stats.mean),
+            opt(stats.below_one),
+            stats.computed + stats.without_result,
+            stats.without_result,
+            res.clamped,
+            case.monte_carlo.search
+        );
+    }
+    s
+}
+
+/// Write `montecarlo.csv` and `realisations.csv` (one column per stage,
+/// numbered from 0 as in `stages.csv`); returns their paths.
+pub fn write_mc(dir: &Path, case: &CoupledCase, res: &CoupledMc) -> Result<Vec<PathBuf>, CliError> {
+    let io = |path: &Path, source| CliError::Io { path: path.to_path_buf(), source };
+    std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
+    let mut rows = String::from("realisation");
+    for i in 0..res.values.len() {
+        let _ = write!(rows, ",stage_{i}");
+    }
+    rows.push('\n');
+    for r in 0..res.values.first().map_or(0, Vec::len) {
+        let _ = write!(rows, "{r}");
+        for stage in &res.values {
+            let _ = match stage[r] {
+                Some(fs) => write!(rows, ",{fs}"),
+                None => write!(rows, ","),
+            };
+        }
+        rows.push('\n');
+    }
+    let mut written = Vec::new();
+    for (name, text) in [("montecarlo.csv", mc_csv(case, res)), ("realisations.csv", rows)] {
+        let path = dir.join(name);
+        std::fs::write(&path, text).map_err(|e| io(&path, e))?;
+        written.push(path);
     }
     Ok(written)
 }

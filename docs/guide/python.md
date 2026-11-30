@@ -24,6 +24,8 @@ A case is the path of a TOML [case file](case-file.md), or a dict with the same 
 | `run_stages(case)` | a list of `StageResult`, one per stage |
 | `check(case)` | the names of the stages; reads and validates without computing |
 | `coupled(settlement, coupling)` | a `CoupledResult`; the two arguments are the settlement case of isotache1d and the [coupling](coupled.md), each a path or a dict |
+| `monte_carlo(case)` | a `MonteCarloResult`: the soils with a `variation`, and `[monte_carlo]` |
+| `coupled_monte_carlo(settlement, coupling)` | a `MonteCarloResult` of a coupled run, in which one realisation drives both models |
 
 ```python
 import slipplane_stability as sp
@@ -66,6 +68,18 @@ Asking a stage without a slip plane for its slices raises `RuntimeError`.
 | `xs` | the verticals of the settlement run |
 | `stage(i)` | stage `i` as a `StageResult`, with its settled cross-section |
 | `len(result)` | number of stages |
+
+## MonteCarloResult
+
+| Attribute | Content |
+| --- | --- |
+| `names` | name of every stage |
+| `times` | a coupled run: time of every stage in days; else `None` |
+| `fs` | factor of safety with the values of the case, per stage |
+| `p5`, `p50`, `p95`, `mean` | of the factor of safety over the realisations, per stage |
+| `below_one` | share of the realisations below 1, per stage |
+| `values` | every realisation, shape (stages, realisations); NaN without a slip plane |
+| `realisations`, `clamped`, `search` | their number, how many had a parameter held at its limit, and whether every realisation was searched |
 
 ## Errors
 

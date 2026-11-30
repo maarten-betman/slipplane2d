@@ -26,6 +26,9 @@ c = 0.020
 kv = 8.64e-4
 kh = 1.728e-3
 pop = 10.0
+# For `slipplane coupled-mc` and `isotache mc`: coefficients of variation
+# of the settlement parameters.
+variation = { kv = 0.5, kh = 0.5, b = 0.10, c = 0.15, pop = 0.3 }
 
 [[soil]]
 name = "clay"
@@ -37,6 +40,9 @@ c = 0.006
 kv = 4.32e-5
 kh = 8.64e-5
 pop = 10.0
+# For `slipplane coupled-mc` and `isotache mc`: coefficients of variation
+# of the settlement parameters.
+variation = { kv = 0.5, kh = 0.5, b = 0.10, c = 0.15, pop = 0.3 }
 
 [[layer]]
 soil = "peat"

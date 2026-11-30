@@ -11,6 +11,8 @@
 //!   pressure from a field on verticals
 //! - `load`:     uniform and line loads, excess pore pressure from
 //!   degrees of consolidation, what a stage hands to the next
+//! - `montecarlo`: seeded draws of the strength parameters, and the
+//!   statistics of the factors of safety
 //! - `bishop`:   Bishop's method on a circle and the grid search
 //! - `uplift`:   Uplift-Van on two circles with a horizontal part, and
 //!   its search
@@ -24,6 +26,7 @@ pub mod bishop;
 pub mod error;
 pub mod geometry;
 pub mod load;
+pub mod montecarlo;
 mod optimise;
 pub mod slice;
 pub mod slip;
@@ -39,6 +42,7 @@ pub use bishop::{
 pub use error::{Error, Reject};
 pub use geometry::{ColumnPart, Geometry, Layer, Point, Polygon, Polyline, Soil, GAMMA_W, TOL, TOL_GAP};
 pub use load::{LineLoad, Loads, SoilConsolidation, StageData, UniformLoad, MIN_SPREAD_WIDTH};
+pub use montecarlo::{in_parallel, lognormal_factor, statistics, Draw, MonteCarlo, Realised, Statistics, Variation};
 pub use slice::{slices, slices_of_body, sliding_bodies, sliding_range, Slice};
 pub use slip::{Circle, DualCircle, SlipPlane};
 pub use spencer::{

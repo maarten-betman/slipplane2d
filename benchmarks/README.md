@@ -36,6 +36,17 @@ The package is 0.002 below the lower of the two other Bishop results in both pro
 
 Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (the Talbingo dam) has not been set up; 3 (the weak layer) is under Spencer below; 4 and 5 (external load, pore pressure) can be run since work package 10 but are not set up.
 
+## Monte Carlo
+
+Tests in `crates/core/tests/montecarlo.rs`, `crates/cli/tests/montecarlo.rs` and `crates/couple/tests/coupling.rs`.
+
+| Case | Reference | Package | Accepted | Test |
+| --- | --- | --- | --- | --- |
+| `phi` = 0, `su` with a coefficient of variation of 0.25, 20 000 realisations | lognormal in closed form | median, P5, P95 and the share below 1 as the formulas give | 1 %, 2 %, 2 % and 0.012, from the sampling error | `undrained_strength_against_the_lognormal_closed_form` |
+| The settlement cases of a joint run | `isotache1d::monte_carlo` with the same seed | the same percentiles of settlement | bit for bit | `the_settlement_realisations_are_those_of_isotache1d` |
+| One joint realisation | its own coupled run | equal | exact | `a_joint_realisation_is_its_own_coupled_run` |
+| `examples/embankment.toml`, 2000 realisations | regression values | P5 1.082, P50 1.281, P95 1.522, 0.4 % below 1 | 0.002 | `example_reproduces_its_regression_values` |
+
 ## Loads, consolidation, stages and constraints
 
 Tests in `crates/core/tests/loads.rs`, `crates/cli/tests/stages.rs` and `crates/couple/tests/coupling.rs`; the example case is `examples/stages.toml`.

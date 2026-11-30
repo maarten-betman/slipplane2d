@@ -198,6 +198,39 @@ def test_coupled_with_another_method_and_a_load():
         sp.coupled(folder / "settlement.toml", coupling)
 
 
+def test_monte_carlo():
+    res = sp.monte_carlo(EMBANKMENT)
+    assert res.names == ["stage 1"] and res.times is None and not res.search
+    assert res.realisations == 2000 and res.values.shape == (1, 2000)
+    assert res.fs[0] == pytest.approx(1.287, abs=1e-3)
+    assert (res.p5[0], res.p50[0], res.p95[0]) == pytest.approx((1.082, 1.281, 1.522), abs=2e-3)
+    assert res.below_one[0] == pytest.approx((res.values[0] < 1.0).mean())
+    assert res.mean[0] == pytest.approx(res.values[0].mean())
+    assert np.percentile(res.values[0], 50) == pytest.approx(res.p50[0])
+    assert repr(res) == "MonteCarloResult(1 stages, 2000 realisations)"
+    # a dict, another seed, fewer realisations
+    case = as_dict(EMBANKMENT)
+    case["monte_carlo"] = {"realisations": 50, "seed": 9}
+    small = sp.monte_carlo(case)
+    assert small.values.shape == (1, 50) and small.p50[0] == pytest.approx(res.p50[0], rel=0.05)
+    for soil in case["soil"]:
+        soil.pop("variation", None)
+    with pytest.raises(ValueError, match="no soil has a variation"):
+        sp.monte_carlo(case)
+
+
+def test_coupled_monte_carlo():
+    folder = REPO / "examples" / "coupled"
+    coupling = as_dict(folder / "coupling.toml")
+    coupling["coupling"]["times"] = [400.0]
+    coupling["monte_carlo"] = {"realisations": 4, "seed": 2}
+    res = sp.coupled_monte_carlo(folder / "settlement.toml", coupling)
+    n = len(res.names)
+    assert n >= 4 and res.times.shape == (n,) and res.values.shape == (n, 4)
+    assert res.names[-1] == "t = 400 days" and res.fs.shape == res.p50.shape == (n,)
+    assert np.all(res.p5 <= res.p95) and res.clamped >= 0
+
+
 def test_the_calculation_releases_the_gil():
     # While one thread searches, this one keeps counting.
     done = threading.Event()

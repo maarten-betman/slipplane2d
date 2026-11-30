@@ -451,12 +451,142 @@ impl CoupledResult {
     }
 }
 
+/// Result of `monte_carlo` and `coupled_monte_carlo`: the statistics of
+/// the factor of safety per stage.
+#[pyclass(frozen, module = "slipplane_stability")]
+struct MonteCarloResult {
+    names: Vec<String>,
+    times: Option<Vec<f64>>,
+    deterministic: Vec<f64>,
+    statistics: Vec<slipplane2d::Statistics>,
+    values: Vec<Vec<Option<f64>>>,
+    clamped: usize,
+    search: bool,
+}
+
+#[pymethods]
+impl MonteCarloResult {
+    /// name of every stage
+    #[getter]
+    fn names(&self) -> Vec<String> {
+        self.names.clone()
+    }
+
+    /// Time of every stage in days, for a coupled run; else None.
+    #[getter]
+    fn times<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray1<f64>>> {
+        self.times.as_ref().map(|t| vector(py, t.iter().copied()))
+    }
+
+    /// Factor of safety with the values of the case, per stage; NaN
+    /// where the stage has no slip plane.
+    #[getter]
+    fn fs<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.deterministic.iter().copied())
+    }
+
+    /// 5 % quantile of the factor of safety per stage
+    #[getter]
+    fn p5<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.statistics.iter().map(|s| s.p5))
+    }
+
+    #[getter]
+    fn p50<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.statistics.iter().map(|s| s.p50))
+    }
+
+    #[getter]
+    fn p95<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.statistics.iter().map(|s| s.p95))
+    }
+
+    #[getter]
+    fn mean<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.statistics.iter().map(|s| s.mean))
+    }
+
+    /// Share of the realisations with a factor of safety below 1, per stage.
+    #[getter]
+    fn below_one<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+        vector(py, self.statistics.iter().map(|s| s.below_one))
+    }
+
+    /// The factor of safety of every realisation, shape (stages,
+    /// realisations); NaN where a realisation has no slip plane.
+    #[getter]
+    fn values<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
+        let width = self.values.first().map_or(0, Vec::len);
+        matrix(py, self.values.iter().map(|row| row.iter().map(|v| v.unwrap_or(f64::NAN)).collect()).collect(), width)
+    }
+
+    #[getter]
+    fn realisations(&self) -> usize {
+        self.values.first().map_or(0, Vec::len)
+    }
+
+    /// realisations in which a parameter was held at its limit
+    #[getter]
+    fn clamped(&self) -> usize {
+        self.clamped
+    }
+
+    /// Every realisation was searched; else all ran on the critical slip
+    /// plane of the case.
+    #[getter]
+    fn search(&self) -> bool {
+        self.search
+    }
+
+    fn __repr__(&self) -> String {
+        format!("MonteCarloResult({} stages, {} realisations)", self.names.len(), self.realisations())
+    }
+}
+
 #[pymodule]
 mod slipplane_stability {
     use super::*;
 
     #[pymodule_export]
-    use super::{CoupledResult, StageResult};
+    use super::{CoupledResult, MonteCarloResult, StageResult};
+
+    /// Monte Carlo over the strength parameters of a case: the soils
+    /// with a `variation`, and the `[monte_carlo]` table. Returns a
+    /// MonteCarloResult with P5, P50, P95 and the share below 1 per stage.
+    #[pyfunction]
+    fn monte_carlo(py: Python<'_>, case: &Bound<'_, PyAny>) -> PyResult<MonteCarloResult> {
+        let stages = load_stages(case)?;
+        let res = py.detach(|| slipplane_cli::montecarlo::monte_carlo(&stages)).map_err(py_err)?;
+        Ok(MonteCarloResult {
+            names: stages.iter().map(|c| c.name.clone()).collect(),
+            times: None,
+            deterministic: res.deterministic.iter().map(|a| a.as_ref().map_or(f64::NAN, Answer::fs)).collect(),
+            statistics: res.statistics,
+            values: res.values,
+            clamped: res.clamped,
+            search: res.search,
+        })
+    }
+
+    /// Monte Carlo on a coupled run. One realisation drives both models:
+    /// the settlement parameters of the soils with a `variation` in the
+    /// settlement case, and the strength parameters of those with one in
+    /// the coupling.
+    #[pyfunction]
+    fn coupled_monte_carlo(py: Python<'_>, settlement: &Bound<'_, PyAny>, coupling: &Bound<'_, PyAny>) -> PyResult<MonteCarloResult> {
+        let case = load_coupled(settlement, coupling)?;
+        let res = py.detach(|| case.run_monte_carlo()).map_err(py_err)?;
+        let stages = &res.deterministic.stages;
+        Ok(MonteCarloResult {
+            names: stages.iter().map(|s| format!("t = {} days", s.t)).collect(),
+            times: Some(stages.iter().map(|s| s.t).collect()),
+            deterministic: stages.iter().map(|s| s.fs().unwrap_or(f64::NAN)).collect(),
+            statistics: res.statistics,
+            values: res.values,
+            clamped: res.clamped,
+            search: case.monte_carlo.search,
+        })
+    }
 
     /// Run a case with one stage.
     ///
