@@ -126,7 +126,18 @@ impl CoupledCase {
     /// that of the coupling file.
     pub fn from_toml(settlement: &str, coupling: &str) -> Result<Self, CliError> {
         let case = isotache_cli::Case::from_toml(settlement).map_err(|e| CliError::Coupled(format!("settlement case: {e}")))?;
-        let file: CouplingFile = toml::from_str(coupling).map_err(|e| CliError::Parse(e.to_string()))?;
+        Self::from_case(case, toml::Deserializer::parse(coupling).map_err(|e| CliError::Parse(e.to_string()))?)
+    }
+
+    /// From a settlement case that was read already and the coupling in
+    /// any serde format with the layout of the coupling file (the Python
+    /// bindings pass a dict).
+    pub fn from_case<'de, D>(case: isotache_cli::Case, coupling: D) -> Result<Self, CliError>
+    where
+        D: serde::Deserializer<'de>,
+        D::Error: std::fmt::Display,
+    {
+        let file = CouplingFile::deserialize(coupling).map_err(|e| CliError::Parse(e.to_string()))?;
 
         let c = file.coupling;
         let coupling = Coupling {

@@ -18,5 +18,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      # clippy checks the whole workspace, and the Python bindings need an interpreter to build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: cargo test --release
       - run: cargo clippy --workspace --all-targets -- -D warnings

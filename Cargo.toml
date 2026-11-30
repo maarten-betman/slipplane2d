@@ -1,5 +1,8 @@
 [workspace]
-members = ["crates/core", "crates/couple", "crates/cli"]
+members = ["crates/core", "crates/couple", "crates/cli", "crates/py"]
+# The Python bindings need a Python interpreter to build, so plain
+# `cargo test` and `cargo run` leave them out. Build them with maturin.
+default-members = ["crates/core", "crates/couple", "crates/cli"]
 resolver = "2"
 
 [workspace.package]

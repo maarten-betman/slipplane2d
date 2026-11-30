@@ -726,7 +726,17 @@ impl Case {
     /// The stages of a case file, in order. Without `[[stage]]` there is
     /// one, made of the top level of the file.
     pub fn stages_from_toml(text: &str) -> Result<Vec<Self>, CliError> {
-        let file: CaseFile = toml::from_str(text).map_err(|e| CliError::Parse(e.to_string()))?;
+        Self::stages_from_deserializer(toml::Deserializer::parse(text).map_err(|e| CliError::Parse(e.to_string()))?)
+    }
+
+    /// The stages of a case in any serde format with the layout of the
+    /// TOML file (the Python bindings pass a dict).
+    pub fn stages_from_deserializer<'de, D>(de: D) -> Result<Vec<Self>, CliError>
+    where
+        D: serde::Deserializer<'de>,
+        D::Error: std::fmt::Display,
+    {
+        let file = CaseFile::deserialize(de).map_err(|e| CliError::Parse(e.to_string()))?;
 
         let names: Vec<String> = file.soil.iter().map(|s| s.name.clone()).collect();
         let soils: Vec<Soil> = file
