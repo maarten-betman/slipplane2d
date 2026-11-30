@@ -173,8 +173,7 @@ Done: WP0 to WP8.
     stage on its own effective stress, with its excess pore pressure,
     not its stress "at full consolidation". Reason: a stage declared
     20 % consolidated must not hand the strength of 100 % to the next.
-    **Ask the owner whether to keep this**; it is one line to change
-    (`StageData::yield_stress`).
+    The owner confirmed this on 2026-11-30 (decision 11).
   - W3, L1: degrees of consolidation are per soil, not per layer.
   - The state is not copied to the next stage in a case file; its yield
     stress is. D-Stability lets every stage have its own state points.
@@ -193,10 +192,11 @@ Done: WP0 to WP8.
   releases the GIL (IO3). pytest smoke tests, `examples/stability.ipynb`,
   and `.github/workflows/python.yml`, which builds the package, runs
   the tests and executes the notebook.
-  - Decisions 5 and 9 were not answered; the recommendations are in use:
-    the name `slipplane-stability` (free on PyPI on 2026-11-30, as is
+  - Decisions 5 and 9, confirmed by the owner on 2026-11-30: the name
+    `slipplane-stability` (free on PyPI on that day, as is
     `slipplane2d`), and two distributions with the coupling in this one.
-    **Nothing is published**: the workflow has no wheel or PyPI jobs.
+    **Nothing is published**: the workflow has no wheel or PyPI jobs,
+    and the owner wants none before WP12 is done (decision 12).
     Add them, as in isotache1d, when the owner decides on a release and
     on the name.
   - `Case::stages_from_deserializer` and `CoupledCase::from_case` were
@@ -205,7 +205,8 @@ Done: WP0 to WP8.
     requirement C17 (the coupling links the crates instead), the points
     of every slip plane of a Spencer search.
 
-Next: WP12 (needs the owner, decision 7) or WP13.
+Next: WP11b (the coupled run with all methods, loads and constraints),
+which the owner asked for on 2026-11-30, then WP12 and WP13.
 
 Notes for later work packages:
 
@@ -255,12 +256,14 @@ answer is given, the recommendation stands.
 | 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only (C4 in use since WP7; the check is not built) | WP7 |
 | 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise (in use since WP7: `tau0` of the settlement case unless `tau_ref` is given) | WP7 |
 | 4 | Repository: this separate repository with a coupling crate, or crates inside isotache1d | Separate (this repository) | WP0 |
-| 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d`; availability on crates.io and PyPI is not checked yet | Core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
-| 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | Monte Carlo first, decide on FORM after WP13 | WP13 |
-| 7 | D-Stability runs: can the owner run D-Stability for tier 3, which version, and may `.stix` files written by our own scripts be committed | | WP12 |
+| 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d` | **Decided 2026-11-30:** core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
+| 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | **Decided 2026-11-30:** Monte Carlo first, decide on FORM after WP13 | WP13 |
+| 7 | D-Stability runs: can the owner run D-Stability for tier 3, which version, and may `.stix` files written by our own scripts be committed | **Decided 2026-11-30:** the owner runs D-Stability on cases we prepare (version still to be named); `.stix` files are not committed, only the script that writes them and the reference numbers as CSV | WP12 |
 | 8 | Later features: which of earthquake, geotextiles and design values with partial factors to plan | None for now | after WP10 |
-| 9 | Python packaging: one distribution with both models, or two that work together | Two, with the coupling in this package | WP11 |
+| 9 | Python packaging: one distribution with both models, or two that work together | **Decided 2026-11-30:** two, with the coupling in this package | WP11 |
 | 10 | Methods beyond D-Stability: Morgenstern-Price or Janbu, for benchmarks that quote them | Not now; Spencer covers the rigorous case | WP8 |
+| 11 | Yield stress between stages (S7): the stress the earlier stage had, with its excess pore pressure, or its stress at full consolidation | **Decided 2026-11-30:** the stress it had; a consolidated stage is added to hand over the full stress | WP10 |
+| 12 | When to publish the Python package | **Decided 2026-11-30:** not before the D-Stability comparison (WP12) is done | WP11 |
 
 ## Work packages
 
@@ -283,6 +286,7 @@ Requirement identifiers (G1, S2, C12, ...) and validation tiers refer to
 | 9 | Uplift-Van with its search (M2, Q2) | Reduction to Bishop; an uplift example by hand |
 | 10 | Uniform and line loads, stages with yield stress carried over, degrees of consolidation, constraints and forbidden lines (L1, L2, S7, W3, T1, Q3) | Hand calculations per feature; the two-route test of tier 5 |
 | 11 | Python bindings and a notebook (IO3) | pytest smoke tests; the notebook runs in CI |
+| 11b | Coupled run with Uplift-Van and Spencer and their searches, with loads that are not in the settlement case, and with forbidden lines and entry and exit zones; in the coupling file, the CLI and Python | Each against a plain stage on the same settled geometry; the example unchanged with Bishop |
 | 12 | D-Stability comparison: `make_cases.py` with GEOLib, tutorials, own cases, optional `.stix` import | Tier 3 acceptance or an explained difference per case |
 | 13 | Monte Carlo, alone and joint with isotache1d (P1 to P3) | Zero variation reproduces the deterministic result; fixed seed is reproducible; P50 near the deterministic value for small variation |
 | 14 | Field cases of tier 4, Muar and one drained isotache1d case of tier 5, documentation site complete | Validation index page filled, limitations page complete |
