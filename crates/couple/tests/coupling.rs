@@ -161,6 +161,56 @@ fn wide_load_gives_the_total_stress_of_the_settlement_run() {
     }
 }
 
+/// Fill placed in water (the surface under water): the settlement case
+/// has it as a load of its submerged weight, and fill above the water
+/// level as fill. The stage draws both at their real height, and the two
+/// models carry the same total stress, the free water included. By hand
+/// at the lowest cell: water, soil, 4 m of submerged fill, 1.5 m of fill
+/// above water less what settled below it.
+#[test]
+fn fill_placed_in_water_has_its_submerged_weight() {
+    let f = fill();
+    // the height of a load, by hand
+    assert_eq!(fill_height(36.0, 0.0, &f), 2.0);
+    assert_eq!(fill_height(36.0, -1.0, &f), 2.0);
+    assert!((fill_height(2.0 * (20.0 - GAMMA_W), 4.0, &f) - 2.0).abs() < 1e-12);
+    assert!((fill_height(4.0 * (20.0 - GAMMA_W) + 27.0, 4.0, &f) - 5.5).abs() < 1e-12);
+    assert_eq!(fill_height(1e-9, 4.0, &f), 0.0);
+
+    let depth = 4.0;
+    let mut section = wide_section(Precon::Ocr(1.0), 0.004);
+    section.surface = vec![(-60.0, -depth), (60.0, -depth)];
+    section.layers[0].base = vec![(-60.0, -depth - H), (60.0, -depth - H)];
+    let wet = depth * (20.0 - GAMMA_W);
+    section.loads = vec![
+        StripLoad::uniform(0.0, -3000.0, 3000.0, wet),
+        StripLoad::uniform(0.0, -3000.0, 3000.0, 27.0).with_fill(18.0, 20.0),
+    ];
+    let coupling = wide_coupling();
+    for state in states(&section, &coupling, &[20.0, 1e4]) {
+        let model = build_stage(&section, &state, &coupling).unwrap();
+        let cells = &state.verticals[0].cells;
+        let lin: Vec<f64> = cells.iter().map(|c| 1.0 - (-c.eps).exp()).collect();
+        let spread = lin.iter().cloned().fold(f64::MIN, f64::max) - lin.iter().cloned().fold(f64::MAX, f64::min);
+        let bound = GAMMA_W * DEFAULT_MAX_BAND * spread / 4.0 + 0.01;
+        let check = model.stress_check;
+        assert!(check.max_difference.abs() < bound, "t={}: {check:?}, bound {bound}", state.verticals[0].t);
+
+        let settlement = model.max_settlement.0;
+        assert!(settlement > 0.05 && settlement < 1.5);
+        assert!((model.geometry.surface_y(0.0).unwrap() - (1.5 - settlement)).abs() < 1e-9);
+
+        let last = &cells[cells.len() - 1];
+        let y = -depth - last.depth;
+        let hand = GAMMA_W * depth + 15.0 * last.z0 + GAMMA_W * (last.depth - last.z0)   // water and soil before, and the water it now has more above it
+            + wet + 27.0 - (18.0 - 20.0 + GAMMA_W) * settlement;                             // the fill, less the relief
+        let phreatic = model.water.phreatic().clone();
+        let stability = model.geometry.total_vertical_stress(0.0, y, Some(&phreatic)).unwrap();
+        assert!((stability - hand).abs() < 0.1, "base: stability {stability}, by hand {hand}");
+        assert!((last.sig_eff + last.u + GAMMA_W * (depth + last.depth) - hand).abs() < 0.1, "the settlement run");
+    }
+}
+
 /// Pore pressure at the base of a slice: the static pressure at that
 /// elevation plus the excess pore pressure of the cells around it,
 /// interpolated by hand here.

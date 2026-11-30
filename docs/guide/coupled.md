@@ -51,7 +51,7 @@ A CLI test holds these numbers (`example_reproduces_its_regression_values`). Soi
 
 ### [fill]
 
-Every load of the settlement case is drawn as this soil.
+Every load of the settlement case is drawn as this soil. Where the surface of the settlement case lies below its water level, the loads up to the water level must be the submerged weight of the fill (`gamma_sat` - 9.81 per metre, without `fill`) and the loads above it fill with `fill`; the stage then draws both at their real height. See [the theory](../theory/coupling.md) and the [marine reclamation example](../examples/marine-reclamation.md).
 
 | Key | Unit | Rule |
 | --- | --- | --- |

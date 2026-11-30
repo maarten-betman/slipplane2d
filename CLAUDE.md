@@ -174,6 +174,16 @@ Cargo workspace, as isotache1d.
   `docs/assets/figures/staged_construction*.png` and prints the numbers
   of `docs/examples/staged-construction.md`; a CLI test holds its
   factors of safety
+- `examples/marine-reclamation/`: a reclamation on a seabed at -7 m CD:
+  fill sprayed in water in layers, a platform, drains up to the toe of
+  the final slope, a surcharge and the slope trimmed to 1:3.
+  `make_case.py` writes `settlement.toml` (change the script, not the
+  file): it runs the settlement model until the fill thicknesses fit
+  the settlement, so that the fill reaches its levels. `coupling.toml`;
+  `run.py` (two minutes) also runs the case with drains to the crest
+  only, draws the three `docs/assets/figures/marine_reclamation*.png`
+  and prints the numbers of `docs/examples/marine-reclamation.md`; a CLI
+  test holds its factors of safety and its levels
 - `scripts/plot.py`: draws the files of `slipplane run`;
   `docs/assets/figures/embankment.png` is its figure of the example.
   `scripts/plot_stages.py`: the factor of safety against time of a
@@ -397,7 +407,13 @@ and tested.
     - Fill height is `load / gamma_unsat` of the fill of the coupling,
       on the settled surface; below `TOL_GAP` there is no fill. Loads
       with `fill` must have its unit weights. A negative total load is
-      refused.
+      refused. Where the original surface lies `d` below the water
+      level, the first `d` metres of fill are `gamma_sat - GAMMA_W` of
+      load per metre and the rest `gamma_unsat` (`fill_height`): fill
+      placed in water is in the settlement case as a load of its
+      submerged weight. `d` is the original depth, never the settled
+      one. With the surface at or above the water level nothing
+      changes, bit for bit.
     - Unit weights of a piece with compression ratio `r = A0 / A`:
       `gamma_unsat * r` and `gamma_sat * r - GAMMA_W * (r - 1)`. A layer
       is cut into bands of at most `max_band` of original thickness (the

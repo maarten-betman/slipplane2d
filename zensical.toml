@@ -45,6 +45,7 @@ nav = [
   { "Examples" = [
     { "Overview" = "examples/index.md" },
     { "Staged construction: settlement, strength gain and stability" = "examples/staged-construction.md" },
+    { "Marine reclamation: fill in water, drains and a trimmed slope" = "examples/marine-reclamation.md" },
   ] },
   { "Validation" = [
     { "Overview" = "validation/index.md" },
