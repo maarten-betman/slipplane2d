@@ -1,0 +1,82 @@
+# Settlement case of the coupled example, in the format of isotache1d:
+# an embankment of 4 m in three lifts on peat over soft clay, with drains.
+# Run it on its own with `isotache run`, or together with coupling.toml:
+#
+#   slipplane coupled examples/coupled/settlement.toml examples/coupled/coupling.toml
+#
+# Soil parameters are illustrative, not site data.
+
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+phreatic_level = -0.5
+
+[settings]
+strain = "natural"
+bottom = "drained"
+dz = 0.1
+submergence = true          # fill that settles below the water table loses weight
+yield_stress = "isotache"   # the yield stress also grows by creep (ageing)
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+a = 0.03
+b = 0.30
+c = 0.020
+kv = 8.64e-4
+kh = 1.728e-3
+pop = 10.0
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+a = 0.012
+b = 0.12
+c = 0.006
+kv = 4.32e-5
+kh = 8.64e-5
+pop = 10.0
+
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -10.0], [40.0, -10.0]]
+
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.0
+pattern = "triangular"
+dw = 0.066
+ds = 0.132
+kh_ks = 2.0
+length = 10.0
+
+# Three lifts with slopes of 1:3, each placed in 20 days. `fill` makes the
+# load soil with these unit weights; they must be those of the fill in
+# coupling.toml.
+[[load]]
+time = 0.0
+t_end = 20.0
+points = [[-14.0, 0.0], [-9.5, 27.0], [9.5, 27.0], [14.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 120.0
+t_end = 140.0
+points = [[-9.5, 0.0], [-5.0, 27.0], [5.0, 27.0], [9.5, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[[load]]
+time = 300.0
+t_end = 320.0
+points = [[-5.0, 0.0], [-2.0, 18.0], [2.0, 18.0], [5.0, 0.0]]
+fill = { gamma_unsat = 18.0, gamma_sat = 20.0 }
+
+[output]
+xs = [-10.0, 0.0, 10.0]
+times = [60.0, 119.0, 200.0, 299.0, 400.0, 1000.0, 10000.0]

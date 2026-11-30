@@ -1,0 +1,23 @@
+[package]
+name = "slipplane-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Command line program of slipplane2d"
+
+[lib]
+name = "slipplane_cli"
+
+[[bin]]
+name = "slipplane"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
+slipplane2d = { path = "../core" }
+slipplane-couple = { path = "../couple" }
+# the settlement case file of a coupled run; same commit as in crates/couple
+isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }
+toml = "1.2.3"

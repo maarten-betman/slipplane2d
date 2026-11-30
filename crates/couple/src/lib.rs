@@ -1,0 +1,753 @@
+//! Slope stability on the result of an isotache1d settlement run.
+//!
+//! A settlement run gives, per vertical and time, where every cell is,
+//! what its pore pressure is and what its effective stress and yield
+//! stress are. This crate turns that state into a stage of the stability
+//! model (`build_stage`) and runs a search for the critical slip circle on
+//! the state at every output time and around every load step
+//! (`coupled_run`).
+//!
+//! What a stage is made of:
+//!
+//! - **Geometry.** Every layer boundary moves down with its material
+//!   point; between the verticals the boundaries are straight lines. The
+//!   fill is drawn on the settled surface with the height `q / gamma_unsat`.
+//! - **Unit weights.** The solids stay and the expelled water leaves: a
+//!   piece of a layer whose area went from `A0` to `A` gets
+//!   `gamma_unsat * r` and `gamma_sat * r - GAMMA_W * (r - 1)` with
+//!   `r = A0 / A`.
+//! - **Pore pressure.** A field on the settled verticals: the static
+//!   pressure at the elevation the cell has now, plus the excess pore
+//!   pressure. The fill takes its pore pressure from the water table.
+//! - **Undrained shear strength.** For soils with SHANSEP a field of
+//!   `su = S * s'^(1-m) * s'y^m` with the effective stress `s'` and the
+//!   yield stress `s'y` of the settlement run, or as an option the yield
+//!   stress only, with the effective stress from the slices.
+//!
+//! The geometry moves only vertically, the coupling goes one way, and the
+//! verticals are independent: see `docs/theory/coupling.md`.
+
+/// The settlement model, for the types of its case and result.
+pub use isotache1d;
+
+use isotache1d::{CellState, Section, SectionResult, SectionState, Side, StrainType, VerticalState};
+use slipplane2d::{
+    bishop, bishop_search, BishopGrid, Field, Geometry, Polygon, Polyline, SearchResult, Settings, Soil, Stage, State,
+    Strength, Water, GAMMA_W, TOL_GAP,
+};
+use std::fmt;
+
+/// Offset next to a vertical face of a load [m]: a vertical is placed at
+/// the face and one this far outside it.
+pub const FACE_OFFSET: f64 = 1e-3;
+
+#[derive(Debug)]
+pub enum Error {
+    /// the settlement model refused the case or did not converge
+    Settlement(isotache1d::Error),
+    /// the stability model refused the stage
+    Stability(slipplane2d::Error),
+    /// the two cases do not fit together
+    Coupling(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Settlement(e) => write!(f, "settlement: {e}"),
+            Error::Stability(e) => write!(f, "stability: {e}"),
+            Error::Coupling(msg) => write!(f, "coupling: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<isotache1d::Error> for Error {
+    fn from(e: isotache1d::Error) -> Self {
+        Error::Settlement(e)
+    }
+}
+
+impl From<slipplane2d::Error> for Error {
+    fn from(e: slipplane2d::Error) -> Self {
+        Error::Stability(e)
+    }
+}
+
+fn require(ok: bool, msg: impl FnOnce() -> String) -> Result<(), Error> {
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Coupling(msg()))
+    }
+}
+
+/// Strength of a soil of the settlement case, linked by its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SoilStrength {
+    pub name: String,
+    pub strength: Strength,
+    /// strength at and above the water table, see `Soil::strength_above`
+    pub strength_above: Option<Strength>,
+}
+
+/// The fill. Its unit weights must be those of the loads of the
+/// settlement case that are fill; a load without `fill` is drawn as fill
+/// of this weight.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FillSoil {
+    pub name: String,
+    pub gamma_unsat: f64,
+    pub gamma_sat: f64,
+    pub strength: Strength,
+    pub strength_above: Option<Strength>,
+}
+
+/// Which effective vertical stress SHANSEP uses in a coupled stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SuStress {
+    /// that of the settlement run, with its yield stress: `su` is a field
+    #[default]
+    Settlement,
+    /// that of the slices (weight above the slip plane minus the pore
+    /// pressure), with the yield stress of the settlement run
+    Slices,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coupling {
+    pub fill: FillSoil,
+    /// one entry per soil name of the settlement case
+    pub soils: Vec<SoilStrength>,
+    pub su_stress: SuStress,
+    /// Reference time of `S` and `m` [day]. `None`: the reference time
+    /// `tau0` of the settlement case. Otherwise the yield stress is moved
+    /// to the isotache of this time: times `(tau0 / tau_ref)^(c/(b-a))`.
+    pub tau_ref: Option<f64>,
+    /// largest distance between two verticals [m]
+    pub max_spacing: f64,
+    /// Ends of the stability model. `None`: the ends of the surface line
+    /// of the settlement case.
+    pub x_min: Option<f64>,
+    pub x_max: Option<f64>,
+    /// Neighbouring pieces of a layer are drawn as one polygon while
+    /// their compression ratios `A0 / A` differ less than this.
+    pub merge: f64,
+    /// A layer is cut into bands of at most this original thickness [m],
+    /// each with its own unit weight: the top of a soft layer is
+    /// compressed more than its base.
+    pub max_band: f64,
+}
+
+/// Default of `Coupling::merge`.
+pub const DEFAULT_MERGE: f64 = 0.005;
+/// Default of `Coupling::max_band` [m].
+pub const DEFAULT_MAX_BAND: f64 = 1.0;
+
+impl Coupling {
+    fn strength_of(&self, name: &str) -> Option<&SoilStrength> {
+        self.soils.iter().find(|s| s.name == name)
+    }
+
+    fn x_range(&self, section: &Section) -> Result<(f64, f64), Error> {
+        let first = section.surface.first().map(|p| p.0);
+        let last = section.surface.last().map(|p| p.0);
+        let (Some(x0), Some(x1)) = (self.x_min.or(first), self.x_max.or(last)) else {
+            return Err(Error::Coupling("the settlement case has no surface".into()));
+        };
+        require(x0.is_finite() && x1.is_finite() && x1 > x0, || {
+            format!("the model must run from x_min to a larger x_max, got {x0} to {x1}")
+        })?;
+        Ok((x0, x1))
+    }
+
+    /// Check the coupling against the settlement case.
+    pub fn validate(&self, section: &Section) -> Result<(), Error> {
+        section.validate()?;
+        let pos = |v: f64| v.is_finite() && v > 0.0;
+        require(pos(self.max_spacing), || format!("max_spacing must be positive, got {}", self.max_spacing))?;
+        require(self.merge.is_finite() && self.merge >= 0.0, || format!("merge must be zero or more, got {}", self.merge))?;
+        require(pos(self.max_band), || format!("max_band must be positive, got {}", self.max_band))?;
+        if let Some(t) = self.tau_ref {
+            require(pos(t), || format!("tau_ref must be positive, got {t}"))?;
+        }
+        self.x_range(section)?;
+
+        let f = &self.fill;
+        require(!f.name.trim().is_empty(), || "the fill has no name".into())?;
+        require(pos(f.gamma_unsat) && pos(f.gamma_sat), || {
+            format!("fill '{}': unit weights must be positive, got {} and {}", f.name, f.gamma_unsat, f.gamma_sat)
+        })?;
+        f.strength.validate(&f.name)?;
+        if let Some(s) = &f.strength_above {
+            s.validate(&f.name)?;
+        }
+        for (i, s) in self.soils.iter().enumerate() {
+            require(self.soils[..i].iter().all(|o| o.name != s.name), || format!("soil '{}' is given twice", s.name))?;
+            require(section.layers.iter().any(|l| l.soil.name == s.name), || {
+                format!("soil '{}' is not a soil of the settlement case", s.name)
+            })?;
+            s.strength.validate(&s.name)?;
+            if let Some(above) = &s.strength_above {
+                above.validate(&s.name)?;
+            }
+        }
+        for l in &section.layers {
+            require(self.strength_of(&l.soil.name).is_some(), || {
+                format!("soil '{}' of the settlement case has no strength", l.soil.name)
+            })?;
+            require(l.soil.name != f.name, || format!("the fill has the name of the soil '{}'", f.name))?;
+        }
+        for (i, load) in section.loads.iter().enumerate() {
+            if let Some(lf) = load.fill {
+                let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs();
+                require(same(lf.gamma_unsat, f.gamma_unsat) && same(lf.gamma_sat, f.gamma_sat), || {
+                    format!(
+                        "load {i} of the settlement case is fill of {} and {} kN/m3, the fill of the coupling has {} and {}",
+                        lf.gamma_unsat, lf.gamma_sat, f.gamma_unsat, f.gamma_sat
+                    )
+                })?;
+            }
+        }
+        // Loads change linearly between their start and end times, so the
+        // lowest load at an x is found just after one of those times, and
+        // at an x that is a point of a load.
+        let times: Vec<f64> = section.loads.iter().flat_map(|l| [l.time, l.t_end.unwrap_or(l.time)]).collect();
+        for &t in &times {
+            for x in section.loads.iter().flat_map(|l| l.points.iter().map(|p| p.0)) {
+                let after = t + 1e-9 * t.abs().max(1.0);
+                for x in [x - FACE_OFFSET, x, x + FACE_OFFSET] {
+                    let load = section.surface_load(x, after).0;
+                    require(load >= -1e-9, || {
+                        format!("the load at x = {x} is {load} kPa after t = {t}: fill that is dug away is not supported")
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Where the verticals of a coupled run stand: at the ends of the
+    /// model, at every kink of the surface, of the layer boundaries and of
+    /// the loads, next to every vertical face of a load, and in between
+    /// so that no two are further apart than `max_spacing`.
+    pub fn verticals(&self, section: &Section) -> Result<Vec<f64>, Error> {
+        self.validate(section)?;
+        let (x0, x1) = self.x_range(section)?;
+        let mut xs = vec![x0, x1];
+        xs.extend(section.surface.iter().map(|p| p.0));
+        xs.extend(section.layers.iter().flat_map(|l| l.base.iter().map(|p| p.0)));
+        for load in &section.loads {
+            let p = &load.points;
+            for (i, &(x, q)) in p.iter().enumerate() {
+                xs.push(x);
+                // a vertical face: the load starts or ends with a value,
+                // or has two points at one x
+                if i == 0 && q != 0.0 {
+                    xs.push(x - FACE_OFFSET);
+                }
+                if (i + 1 == p.len() && q != 0.0) || p.get(i + 1).is_some_and(|n| n.0 == x && n.1 != q) {
+                    xs.push(x + FACE_OFFSET);
+                }
+            }
+        }
+        xs.retain(|&x| x >= x0 && x <= x1);
+        xs.sort_by(f64::total_cmp);
+        xs.dedup_by(|b, a| *b - *a < 1e-9);
+        let mut out = Vec::with_capacity(xs.len());
+        for w in xs.windows(2) {
+            let n = ((w[1] - w[0]) / self.max_spacing - 1e-9).ceil().max(1.0) as usize;
+            out.extend((0..n).map(|i| w[0] + (w[1] - w[0]) * i as f64 / n as f64));
+        }
+        out.push(x1);
+        Ok(out)
+    }
+}
+
+/// Largest difference in total vertical stress between the two models at
+/// the cells of the settlement run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StressCheck {
+    /// largest difference, stability minus settlement [kPa]
+    pub max_difference: f64,
+    /// where it is
+    pub x: f64,
+    pub y: f64,
+    /// total vertical stress of the settlement run there [kPa]
+    pub settlement: f64,
+    /// that of the stability model: weight of the soil and water above [kPa]
+    pub stability: f64,
+}
+
+/// One stage of the stability model, built from a state of the settlement run.
+#[derive(Clone, Debug)]
+pub struct StageModel {
+    pub geometry: Geometry,
+    pub water: Water,
+    /// strength of the undrained soils as asked for (`Coupling::su_stress`)
+    pub state: State,
+    /// the same with the other choice of `SuStress`
+    pub other_state: State,
+    pub stress_check: StressCheck,
+    /// largest settlement of the surface in this stage [m] and its x
+    pub max_settlement: (f64, f64),
+}
+
+impl StageModel {
+    pub fn stage(&self) -> Stage<'_> {
+        Stage { geometry: &self.geometry, water: Some(&self.water), state: Some(&self.state) }
+    }
+
+    /// The stage with the other choice of `SuStress`.
+    pub fn other_stage(&self) -> Stage<'_> {
+        Stage { geometry: &self.geometry, water: Some(&self.water), state: Some(&self.other_state) }
+    }
+}
+
+/// One vertical in settled coordinates.
+struct Column {
+    x: f64,
+    /// settled original surface
+    top: f64,
+    /// height of the fill on it
+    fill: f64,
+    /// per band (the layers of the section, each cut into its bands):
+    /// elevation of its base, original and settled thickness (zero where
+    /// the layer is not there)
+    base: Vec<f64>,
+    h0: Vec<f64>,
+    h: Vec<f64>,
+    /// per layer of the section: elevation of its base
+    layer_base: Vec<f64>,
+    /// per cell: elevation, pore pressure, total stress, yield stress, su
+    cells: Vec<Point>,
+    /// pore pressure at the top and at the base of the column
+    u_top: f64,
+    u_base: f64,
+}
+
+struct Point {
+    y: f64,
+    layer: usize,
+    u: f64,
+    sig_tot: f64,
+    sig_yield: f64,
+    su: f64,
+}
+
+/// Size and number of the cells of every layer of the section in a
+/// vertical (0 cells where the layer is not there).
+fn layer_cells(n_layers: usize, v: &VerticalState) -> Result<Vec<(f64, usize)>, Error> {
+    let bad = |what: &str| Error::Coupling(format!("the state of the vertical at x = {}: {what}", v.x));
+    let mut out = vec![(0.0, 0); n_layers];
+    let mut z_top = 0.0;
+    let mut i = 0;
+    while i < v.cells.len() {
+        let k = v.cells[i].layer;
+        if k >= n_layers || out[k].1 != 0 {
+            return Err(bad("the cells do not fit the layers of the section"));
+        }
+        let n = v.cells[i..].iter().take_while(|c| c.layer == k).count();
+        let cell0 = 2.0 * (v.cells[i].z0 - z_top);
+        if cell0.is_nan() || cell0 <= 0.0 {
+            return Err(bad("the cells are not in order of depth"));
+        }
+        out[k] = (cell0, n);
+        z_top += cell0 * n as f64;
+        i += n;
+    }
+    if v.cells.is_empty() {
+        return Err(bad("no cells"));
+    }
+    Ok(out)
+}
+
+/// `bands[k]` is the number of bands of layer `k`.
+fn column(section: &Section, coupling: &Coupling, shift: &[f64], bands: &[usize], v: &VerticalState) -> Result<Column, Error> {
+    let n_layers = section.layers.len();
+    let level = section.phreatic_level;
+    let phreatic = (v.surface - level).max(0.0);
+    let thickness = |h0: f64, eps: f64| match section.strain {
+        StrainType::Natural => h0 * (-eps).exp(),
+        StrainType::Linear => h0 * (1.0 - eps),
+    };
+    require(v.load >= -1e-9, || format!("the load at x = {} is {} kPa: fill that is dug away is not supported", v.x, v.load))?;
+    let layers = layer_cells(n_layers, v)?;
+    let first = &v.cells[0];
+
+    // original and settled thickness per band: a band is a fixed part of
+    // the original thickness of its layer, so it holds the same soil at
+    // every vertical
+    let (mut h0, mut h) = (Vec::new(), Vec::new());
+    let mut i = 0;
+    for (&(cell0, n), &n_bands) in layers.iter().zip(bands) {
+        let start = h.len();
+        h0.extend(std::iter::repeat_n(cell0 * n as f64 / n_bands as f64, n_bands));
+        h.extend(std::iter::repeat_n(0.0, n_bands));
+        for (ic, c) in v.cells[i..i + n].iter().enumerate() {
+            let hc = thickness(cell0, c.eps);
+            if !hc.is_finite() || hc <= 0.0 {
+                return Err(Error::Coupling(format!("the state of the vertical at x = {}: a cell has no thickness left", v.x)));
+            }
+            // the part of the cell in each band, in cells
+            let (a, b) = (ic as f64, ic as f64 + 1.0);
+            let per_band = n as f64 / n_bands as f64;
+            for ib in 0..n_bands {
+                let overlap = (b.min((ib as f64 + 1.0) * per_band) - a.max(ib as f64 * per_band)).max(0.0);
+                h[start + ib] += overlap * hc;
+            }
+        }
+        i += n;
+    }
+    // The base of the column does not move. (At an output time the
+    // depths and strains of a state are interpolated between two time
+    // steps and do not fit each other exactly; the strains are used.)
+    let top = v.surface - (h0.iter().sum::<f64>() - h.iter().sum::<f64>());
+    let mut base = Vec::with_capacity(h.len());
+    let mut y = top;
+    for hk in &h {
+        y -= hk;
+        base.push(y);
+    }
+    let mut layer_base = Vec::with_capacity(n_layers);
+    let mut ib = 0;
+    for &n_bands in bands {
+        ib += n_bands;
+        layer_base.push(base[ib - 1]);
+    }
+
+    // static pressure at an elevation, for a material point that had the
+    // initial pore pressure `u_hydro` at depth `z0`
+    let pressure = |y: f64, c: &CellState| GAMMA_W * (level - y).max(0.0) + c.u_hydro - GAMMA_W * (c.z0 - phreatic).max(0.0);
+    let cells = v
+        .cells
+        .iter()
+        .map(|c| {
+            let y = v.surface - c.depth;
+            let u = pressure(y, c) + c.u;
+            let soil = &section.layers[c.layer].soil;
+            let sig_yield = (c.sig_yield * shift[c.layer]).max(c.sig_eff);
+            let su = match coupling.strength_of(&soil.name).map(|s| &s.strength) {
+                Some(Strength::Shansep { s, m }) => s * c.sig_eff.powf(1.0 - m) * sig_yield.powf(*m),
+                _ => 0.0,
+            };
+            Point { y, layer: c.layer, u, sig_tot: c.sig_eff + u, sig_yield, su }
+        })
+        .collect();
+    let last = &v.cells[v.cells.len() - 1];
+    let y_base = layer_base[n_layers - 1];
+    let excess_base = if section.bottom == isotache1d::Bottom::Drained { 0.0 } else { last.u };
+    Ok(Column {
+        x: v.x,
+        top,
+        fill: if v.load / coupling.fill.gamma_unsat < TOL_GAP { 0.0 } else { v.load / coupling.fill.gamma_unsat },
+        base,
+        h0,
+        h,
+        layer_base,
+        cells,
+        u_top: pressure(top, first),
+        u_base: pressure(y_base, last) + excess_base,
+    })
+}
+
+/// Polygon between a top and a base line given at the same x, without
+/// the points that fall together where the two lines meet.
+fn band(soil: usize, top: &[(f64, f64)], base: &[(f64, f64)]) -> Polygon {
+    let mut points: Vec<(f64, f64)> = top.to_vec();
+    points.extend(base.iter().rev());
+    let same = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
+    points.dedup_by(|b, a| same(*a, *b));
+    while points.len() > 1 && same(points[0], points[points.len() - 1]) {
+        points.pop();
+    }
+    Polygon::new(soil, &points)
+}
+
+/// Field of one value per cell, constant up to the layer boundaries so
+/// that the values of two soils are not mixed, and beyond the ends of a
+/// vertical.
+fn cell_field(name: &str, columns: &[Column], value: impl Fn(&Point) -> f64) -> Result<Field, Error> {
+    let mut verticals = Vec::with_capacity(columns.len());
+    for col in columns {
+        let mut points: Vec<(f64, f64)> = Vec::with_capacity(col.cells.len() + 8);
+        for (i, c) in col.cells.iter().enumerate() {
+            if let Some(prev) = i.checked_sub(1).map(|j| &col.cells[j]) {
+                if prev.layer != c.layer {
+                    let yb = col.layer_base[prev.layer];
+                    let e = 1e-7_f64.min(0.25 * (prev.y - yb)).min(0.25 * (yb - c.y));
+                    points.push((yb + e, value(prev)));
+                    points.push((yb - e, value(c)));
+                }
+            }
+            points.push((c.y, value(c)));
+        }
+        verticals.push(points);
+    }
+    Ok(Field::new(name, columns.iter().map(|c| c.x).collect(), verticals)?.clamped())
+}
+
+/// Build the stage that belongs to a state of the settlement run. The
+/// verticals of the state are the verticals of `Coupling::verticals`, or
+/// any other set that has the kinks of the section.
+pub fn build_stage(section: &Section, state: &SectionState, coupling: &Coupling) -> Result<StageModel, Error> {
+    coupling.validate(section)?;
+    require(state.verticals.len() >= 2, || "a coupled stage needs at least two verticals".into())?;
+    require(state.verticals.windows(2).all(|w| w[1].x > w[0].x), || "the verticals must be in order of x".into())?;
+    let tau_ref = coupling.tau_ref.unwrap_or(section.tau0);
+    let shift: Vec<f64> =
+        section.layers.iter().map(|l| (section.tau0 / tau_ref).powf(l.soil.model.creep_ratio())).collect();
+    // bands per layer: enough for the thickest place of the layer
+    let n_layers = section.layers.len();
+    let mut bands = vec![1_usize; n_layers];
+    for v in &state.verticals {
+        for (b, (cell0, cells)) in bands.iter_mut().zip(layer_cells(n_layers, v)?) {
+            let wanted = (cell0 * cells as f64 / coupling.max_band - 1e-9).ceil().max(1.0) as usize;
+            *b = (*b).max(wanted);
+        }
+    }
+    let columns: Vec<Column> =
+        state.verticals.iter().map(|v| column(section, coupling, &shift, &bands, v)).collect::<Result<_, _>>()?;
+    let n = columns.len();
+
+    // soils and polygons; soil 0 is the fill
+    let f = &coupling.fill;
+    let mut soils = vec![Soil {
+        name: f.name.clone(),
+        gamma_unsat: f.gamma_unsat,
+        gamma_sat: f.gamma_sat,
+        strength: f.strength.clone(),
+        strength_above: f.strength_above.clone(),
+    }];
+    let mut polygons = Vec::new();
+    let mut su_soils = Vec::new();
+
+    // fill: runs of panels with fill, split where the fill ends
+    let mut j = 0;
+    while j + 1 < n {
+        if columns[j].fill.max(columns[j + 1].fill) <= 0.0 {
+            j += 1;
+            continue;
+        }
+        let mut end = j + 1;
+        while end + 1 < n && columns[end].fill > 0.0 && columns[end + 1].fill.max(columns[end].fill) > 0.0 {
+            end += 1;
+        }
+        let top: Vec<_> = columns[j..=end].iter().map(|c| (c.x, c.top + c.fill)).collect();
+        let base: Vec<_> = columns[j..=end].iter().map(|c| (c.x, c.top)).collect();
+        polygons.push(band(0, &top, &base));
+        j = end;
+    }
+
+    let band_layers = bands.iter().enumerate().flat_map(|(layer, &n)| (0..n).map(move |band| (layer, band)));
+    for (k, (i_layer, i_band)) in band_layers.enumerate() {
+        let layer = &section.layers[i_layer];
+        let given = coupling.strength_of(&layer.soil.name).ok_or_else(|| {
+            Error::Coupling(format!("soil '{}' of the settlement case has no strength", layer.soil.name))
+        })?;
+        let ratio = |a: usize| (columns[a].h0[k] + columns[a + 1].h0[k]) / (columns[a].h[k] + columns[a + 1].h[k]);
+        let present = |a: usize| columns[a].h[k].max(columns[a + 1].h[k]) > TOL_GAP;
+        let mut group = 0;
+        let mut j = 0;
+        while j + 1 < n {
+            if !present(j) {
+                j += 1;
+                continue;
+            }
+            let r0 = ratio(j);
+            let mut end = j + 1;
+            while end + 1 < n && columns[end].h[k] > TOL_GAP && present(end) && (ratio(end) - r0).abs() <= coupling.merge {
+                end += 1;
+            }
+            // compression of the whole piece: area before over area now
+            let (mut a0, mut a) = (0.0, 0.0);
+            for p in j..end {
+                let w = columns[p + 1].x - columns[p].x;
+                a0 += w * (columns[p].h0[k] + columns[p + 1].h0[k]);
+                a += w * (columns[p].h[k] + columns[p + 1].h[k]);
+            }
+            let r = a0 / a;
+            let soil = soils.len();
+            soils.push(Soil {
+                name: format!("{} [{i_layer}.{i_band}.{group}]", layer.soil.name),
+                gamma_unsat: layer.soil.gamma_unsat * r,
+                gamma_sat: layer.soil.gamma_sat * r - GAMMA_W * (r - 1.0),
+                strength: given.strength.clone(),
+                strength_above: given.strength_above.clone(),
+            });
+            if matches!(given.strength, Strength::Shansep { .. }) {
+                su_soils.push(soil);
+            }
+            let top: Vec<_> = columns[j..=end].iter().map(|c| (c.x, c.base[k] + c.h[k])).collect();
+            let base: Vec<_> = columns[j..=end].iter().map(|c| (c.x, c.base[k])).collect();
+            polygons.push(band(soil, &top, &base));
+            group += 1;
+            j = end;
+        }
+    }
+    let n_soils = soils.len();
+    let geometry = Geometry::new(soils, polygons)?;
+
+    // water: the water table of the settlement case, and the pore
+    // pressure of the cells inside the soils of the settlement case
+    let (x0, x1) = (columns[0].x, columns[n - 1].x);
+    let level = section.phreatic_level;
+    let phreatic = Polyline::new("water table", &[(x0, level), (x1, level)])?;
+    let xs: Vec<f64> = columns.iter().map(|c| c.x).collect();
+    let pore = columns
+        .iter()
+        .map(|c| {
+            let mut points = vec![(c.top, c.u_top)];
+            points.extend(c.cells.iter().map(|p| (p.y, p.u)));
+            points.push((c.layer_base[c.layer_base.len() - 1], c.u_base));
+            points
+        })
+        .collect();
+    let pore = Field::new("pore pressure of the settlement run", xs, pore)?.clamped();
+    let water = Water::new(phreatic.clone()).with_field(pore, (1..n_soils).collect());
+
+    let su = cell_field("su of the settlement run", &columns, |p| p.su)?;
+    let sig_yield = cell_field("yield stress of the settlement run", &columns, |p| p.sig_yield)?;
+    let with_su = State::none(&geometry).with_su_field(su, su_soils.clone());
+    let with_yield = State::none(&geometry).with_yield_field(sig_yield, su_soils);
+    let (strength_state, other_state) = match coupling.su_stress {
+        SuStress::Settlement => (with_su, with_yield),
+        SuStress::Slices => (with_yield, with_su),
+    };
+
+    // total vertical stress of the two models at the cells
+    let mut check = StressCheck { max_difference: 0.0, x: x0, y: columns[0].top, settlement: 0.0, stability: 0.0 };
+    let mut max_settlement = (f64::NEG_INFINITY, x0);
+    for c in &columns {
+        let free_water = GAMMA_W * (level - (c.top + c.fill)).max(0.0);
+        for p in &c.cells {
+            let stability = geometry.total_vertical_stress(c.x, p.y, Some(&phreatic))? + free_water;
+            if (stability - p.sig_tot).abs() > check.max_difference.abs() {
+                check = StressCheck { max_difference: stability - p.sig_tot, x: c.x, y: p.y, settlement: p.sig_tot, stability };
+            }
+        }
+    }
+    for (c, v) in columns.iter().zip(&state.verticals) {
+        if v.surface - c.top > max_settlement.0 {
+            max_settlement = (v.surface - c.top, c.x);
+        }
+    }
+    Ok(StageModel { geometry, water, state: strength_state, other_state, stress_check: check, max_settlement })
+}
+
+/// The time grid of the settlement run, as in `isotache1d::Section::run_until`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TimeGrid {
+    pub dt0: f64,
+    pub growth: f64,
+    pub dt_max: f64,
+    /// end of the run [day]; `None`: the last of the times asked for
+    pub t_end: Option<f64>,
+}
+
+/// Which state of the settlement run a stage was built from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Moment {
+    /// a time that was asked for; the state is interpolated between two
+    /// time steps
+    Time,
+    /// the state at the load step of this time, where a ramp ends: the
+    /// whole load is in place and nothing has drained since
+    Before(f64),
+    /// the state one time step after this time, at which a load was
+    /// placed at once
+    After(f64),
+}
+
+#[derive(Clone, Debug)]
+pub struct StageResult {
+    /// time of the state [day]
+    pub t: f64,
+    pub moment: Moment,
+    pub model: StageModel,
+    /// The search; `None` when no slip circle of the grid could be
+    /// computed on this stage (flat ground before the first load).
+    pub search: Option<SearchResult>,
+    /// factor of safety of the critical circle with the other choice of
+    /// `SuStress`; `None` without a search result or when the circle is
+    /// rejected there
+    pub fs_other: Option<f64>,
+}
+
+impl StageResult {
+    /// The lowest factor of safety of the stage.
+    pub fn fs(&self) -> Option<f64> {
+        self.search.as_ref().map(|s| s.best.fs)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct CoupledResult {
+    /// the verticals of the run
+    pub xs: Vec<f64>,
+    pub settlement: SectionResult,
+    /// One stage per time asked for, one just after every load that is
+    /// placed at once, and one at the end of every ramp, in order of time.
+    pub stages: Vec<StageResult>,
+}
+
+/// Run the settlement case on the verticals of `Coupling::verticals` and
+/// search the critical slip circle on the state at each of `times`, one
+/// time step after every load that is placed at once, and at the end of
+/// every ramp.
+pub fn coupled_run(
+    section: &Section,
+    times: &[f64],
+    grid: &TimeGrid,
+    coupling: &Coupling,
+    search: &BishopGrid,
+    settings: &Settings,
+) -> Result<CoupledResult, Error> {
+    let xs = coupling.verticals(section)?;
+    search.validate()?;
+    settings.validate()?;
+    require(!times.is_empty(), || "no times given".into())?;
+    let t_end = grid.t_end.unwrap_or_else(|| times.iter().cloned().fold(0.0, f64::max));
+    let settlement = section.run_until(&xs, times, t_end, grid.dt0, grid.growth, grid.dt_max)?;
+
+    let mut states: Vec<(Moment, SectionState)> = Vec::new();
+    for it in 0..times.len() {
+        states.extend(settlement.state(section, it).map(|s| (Moment::Time, s)));
+    }
+    for (i, t) in settlement.load_step_times().into_iter().enumerate() {
+        // The end of a ramp: all of the load is there at the load step
+        // itself. A load placed at once: it is there one time step later.
+        // (One time step into a ramp there is hardly any load yet.)
+        let ramp_ends = section.loads.iter().any(|l| l.t_end.is_some_and(|end| end == t && end > l.time));
+        let placed_at_once = section.loads.iter().any(|l| l.time == t && l.t_end.is_none_or(|end| end == t));
+        if ramp_ends {
+            states.extend(settlement.load_step_state(section, i, Side::Before).map(|s| (Moment::Before(t), s)));
+        }
+        if placed_at_once {
+            states.extend(settlement.load_step_state(section, i, Side::After).map(|s| (Moment::After(t), s)));
+        }
+    }
+    let time_of = |s: &SectionState| s.verticals.first().map_or(0.0, |v| v.t);
+    states.sort_by(|a, b| time_of(&a.1).total_cmp(&time_of(&b.1)));
+
+    let mut stages = Vec::with_capacity(states.len());
+    for (moment, state) in &states {
+        let model = build_stage(section, state, coupling)?;
+        let search = match bishop_search(&model.stage(), search, settings) {
+            Ok(result) => Some(result),
+            Err(slipplane2d::Error::NoSlipPlane(_)) => None,
+            Err(e) => return Err(e.into()),
+        };
+        let fs_other = match &search {
+            Some(result) => match bishop(&model.other_stage(), result.best.circle, settings) {
+                Ok(other) => Some(other.fs),
+                Err(slipplane2d::Error::Rejected(_)) => None,
+                Err(e) => return Err(e.into()),
+            },
+            None => None,
+        };
+        stages.push(StageResult { t: time_of(state), moment: *moment, model, search, fs_other });
+    }
+    Ok(CoupledResult { xs, settlement, stages })
+}

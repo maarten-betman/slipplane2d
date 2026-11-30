@@ -1,0 +1,19 @@
+# ACADS problem 1(a): homogeneous slope, no water.
+# Giam and Donald (1989). Geometry and parameters as restated in the
+# verification manuals of GeoStudio and Rocscience, see reference.csv and
+# benchmarks/README.md.
+
+[[soil]]
+name = "soil"
+gamma_unsat = 20.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 3.0, phi = 19.6 }
+
+[[polygon]]
+soil = "soil"
+points = [[20.0, 20.0], [70.0, 20.0], [70.0, 35.0], [50.0, 35.0], [30.0, 25.0], [20.0, 25.0]]
+
+[search]
+xc = { min = 20.0, max = 50.0, n = 61 }
+yc = { min = 36.0, max = 66.0, n = 61 }
+tangent = { min = 20.0, max = 26.0, n = 25 }

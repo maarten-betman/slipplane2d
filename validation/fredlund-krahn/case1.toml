@@ -1,0 +1,30 @@
+# Fredlund and Krahn (1977), "Comparison of slope stability methods of
+# analysis", Canadian Geotechnical Journal 14(3): the homogeneous slope,
+# case 1 (dry), with the circle of the paper. Geometry, parameters and the
+# values of the paper as restated in the Slide2 verification manual of
+# Rocscience, problem 21; the paper itself was not opened.
+#
+# Feet, pounds per square foot and pounds per cubic foot, as in the paper.
+# There is no water in this case, so the units only have to fit each other.
+#
+# Spencer: 2.073 (paper), 2.075 (Slide2). With method = "bishop": 2.080
+# and 2.079.
+
+[[soil]]
+name = "soil"
+gamma_unsat = 120.0
+gamma_sat = 120.0
+strength = { model = "mohr_coulomb", c = 600.0, phi = 20.0 }
+
+[[polygon]]
+soil = "soil"
+points = [[0.0, 0.0], [180.0, 0.0], [180.0, 20.0], [140.0, 20.0], [60.0, 60.0], [0.0, 60.0]]
+
+[settings]
+method = "spencer"
+max_slice_width = 1.0
+
+[circle]
+xc = 120.0
+yc = 90.0
+r = 80.0

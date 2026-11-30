@@ -1,0 +1,46 @@
+# Coupling file of the coupled example: what the stability calculation
+# needs on top of the settlement case. The geometry, the water table, the
+# loads and the times come from settlement.toml.
+#
+#   slipplane coupled examples/coupled/settlement.toml examples/coupled/coupling.toml
+#   python3 scripts/plot_stages.py out docs/assets/figures/coupled.png
+#
+# Soil parameters are illustrative, not site data.
+
+# The fill: every load of the settlement case is drawn as this soil, with
+# the height load / gamma_unsat on the settled surface.
+[fill]
+name = "fill"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+# Strength of every soil of the settlement case, by its name. The models
+# are those of a plain case file.
+[[soil]]
+name = "peat"
+strength = { model = "shansep", s = 0.40, m = 0.85 }
+strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }
+
+[[soil]]
+name = "clay"
+strength = { model = "shansep", s = 0.25, m = 0.80 }
+
+[coupling]
+# times = [60.0, 400.0]     # default: output.times of the settlement case
+su_stress = "settlement"    # effective stress in SHANSEP: "settlement" (default) or "slices"
+max_spacing = 2.0           # m, largest distance between two verticals (default 2)
+# tau_ref = 1.0             # day, reference time of s and m; default: tau0 of the settlement case
+# x_min = -40.0             # ends of the stability model; default: the ends of the surface
+# x_max = 40.0
+
+[settings]
+max_slice_width = 0.5
+direction = "right"
+min_depth = 2.0
+
+[search]
+xc = { min = 4.0, max = 20.0, n = 17 }
+yc = { min = 3.0, max = 15.0, n = 13 }
+tangent = { min = -10.0, max = -1.0, n = 10 }
+move_grid = true

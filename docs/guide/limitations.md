@@ -1,0 +1,83 @@
+# Limitations
+
+The package is under construction. This page lists what the parts that exist do not do; it grows with every work package. What is planned is in [`PLAN.md`](../../PLAN.md), what is out of scope in [the requirements](../requirements.md), section 8.
+
+## State of the package
+
+- Bishop on circles with a grid search and Spencer on any slip plane with a search work, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
+- Uplift-Van, loads, stages and Monte Carlo follow.
+
+## Case file
+
+- One stage per case. Fill, berms and excavations in steps need one case each for now, and the yield stress is not carried from one to the next.
+- Pore pressure, yield stress and `su` from a field on verticals cannot be given in a case file; they are for the coupled run.
+- Water lines must span the whole model.
+- Output is CSV. There is no JSON output.
+
+## Geometry
+
+- The surface cannot overhang, and there can be no holes in the soil. A vertical step is accepted.
+- The model has no soil outside its left and right end. A slip plane that reaches a side is rejected; make the model wider.
+- Gaps and overlaps between polygons up to 1e-6 m are accepted without a warning.
+
+## Slip planes and slices
+
+- A circle that comes out at the surface and goes in again cuts off several bodies. Each is computed and the lowest factor of safety counts. D-Stability takes the body with the largest area, so results can differ on such circles.
+- The base of a slice of a circle is the chord, so the weight of the sliding body is slightly too low. The difference vanishes with the square of the slice width.
+- A slice base that lies exactly on the boundary between two soils gets the upper soil.
+- Loads are not yet part of the total vertical stress.
+
+## Water
+
+- There is no seepage calculation. Pore pressure comes from the lines and heads that are given, or from a field computed elsewhere.
+- Lines, heads and fields are not extrapolated. A line that is too short gives an error at the first point that needs it, not when the case is read.
+- A field needs both neighbouring verticals at the elevation of the point. Near a sloping boundary, where one vertical ends higher than the other, it has no value, unless the field is clamped (as in a coupled run): then the end value of the shorter vertical is used there.
+- Water against a vertical step is included; water in a tension crack is not.
+
+## Strength
+
+- One undrained strength for all directions of shearing: no difference between compression, simple shear and extension.
+- No strain softening and no dependence on the rate of loading.
+- State lines are not extrapolated. Above the highest line, below the lowest and beyond their ends the soil is normally consolidated, without a warning.
+- A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
+- The yield stress is not yet carried from one stage to the next; that comes with the stages.
+- The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
+
+## Spencer and its search
+
+- One inclination for all interslice forces. Other interslice functions (Morgenstern-Price with a half sine) are not there; published values for those differ from Spencer in the second or third decimal.
+- The inclination applies to the effective interslice force; the water pressure on the sides of a slice is horizontal. Programs that put one angle on the total force, as D-Stability describes it, give slightly different results on slopes with water.
+- Where the soil at the crest would have to pull, the interslice force is negative and the thrust line leaves the body. Nothing is cut off; there is no tension crack. `run` says at how many slice boundaries the thrust line lies outside the body.
+- A slip plane that cannot be brought into equilibrium (a very steep exit, for example) has no result. In a search it is skipped.
+- A search point moves on one line. The search cannot find a slip plane that needs a point off its line; put the lines where the plane should run, and look at the warning about points at the end of their line.
+- The number of points of the slip plane is fixed by the search area.
+- The optimiser is seeded and repeatable, but it does not prove that it found the lowest value. Run two seeds, or a larger population, when the result matters.
+- The constraints of D-Stability on the angle between slice bases and on the share of the thrust line inside the body are not built yet.
+- A coupled run uses Bishop only.
+
+## Coupled run
+
+- The geometry moves only vertically. There is no lateral deformation, so a toe that moves outwards and the extra settlement that goes with it are not there. They matter most where the factor of safety is low.
+- The coupling goes one way: a factor of safety below 1 changes nothing in the settlement run.
+- The verticals of isotache1d are independent. There is no horizontal flow, so the pore pressure under a slope is a row of 1D results.
+- isotache1d spreads a load through the subsoil, the stability model weighs the column above a point. Under a narrow embankment the two total stresses differ; each stage reports by how much. With `su_stress = "settlement"` the undrained strength follows the spread stress, with `"slices"` the column.
+- Without `submergence = true` in the settlement case, fill that has settled below the water table keeps its full weight there and loses it here.
+- The stability model has the layers of the settlement case and the fill only. A sand layer below the base of the settlement model, or soil beside it, cannot be added, and a slip circle cannot go below that base.
+- All loads are drawn as one fill with one unit weight and one strength. A load that is not soil (a surcharge) is drawn as fill too. Fill that is dug away below what was placed is refused.
+- A design level for the top of the fill that is kept by adding fill is not supported: the fill has the height of the load.
+- Between two verticals boundaries are straight and values linear. A layer that ends between two verticals takes, in its last wedge, values that are interpolated with the cells of another layer.
+- The state at a time that is asked for is interpolated between two time steps of the settlement run. The states at the end of a ramp and after a load placed at once are not. "After" a load is one time step (`dt0`) later, not fully undrained.
+- One search grid for all stages, and Bishop only. A stage on level ground has no meaningful slip circle.
+- A coupled geometry has a few hundred polygons, and a search on it is some ten times slower per circle than on a plain case.
+- The yield stress is the one isotache1d reports, by its `settings.yield_stress`. `S` and `m` for another rate of loading than the reference time of the settlement case need `tau_ref`.
+
+## Bishop and the search
+
+- Bishop's method satisfies moment equilibrium and the vertical equilibrium of the slices, not horizontal equilibrium. It is for circles only.
+- The factor of safety depends on the slice width through the chords. With the default of 0.5 m the difference is small for circles of 10 m radius and more; use thinner slices for small circles.
+- Water above the whole slope does not cancel exactly against the submerged weight: a difference of the order of (slice width / radius) squared remains.
+- The moving grid can stop in a local minimum. Cover the area with the grid itself.
+- The resisting moment of the end sections of a slide of limited length, which D-Stability can add for undrained soil, is not included.
+- No tension crack, no earthquake load, no reinforcement. This holds for Spencer too.
+- In soil without cohesion a search ends on a slip plane of no depth unless `min_depth` is given.
+- Entry and exit zones and forbidden lines are not built yet.

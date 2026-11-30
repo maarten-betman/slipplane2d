@@ -5,8 +5,30 @@ of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
 check on the settled geometry, the pore pressure and the undrained shear
 strength that the settlement model computed, at every load stage.
 
-**Status: plan only.** There is no code yet. This repository holds the
-requirements and the implementation plan.
+**Status: under construction.** Bishop's method with a grid search and
+Spencer's method with a search for the slip plane work from a TOML case
+file, with Mohr-Coulomb, SHANSEP and Su table strength and pore pressure
+from head lines, and so does the coupled run on an isotache1d settlement
+case (work packages 0 to 8 of the plan). Uplift-Van, stages, loads and the
+Python package are not there yet.
+
+```
+cargo run --release -- run examples/embankment.toml
+python3 scripts/plot.py out embankment.png
+```
+
+![Example: embankment on peat and clay with its critical slip circle](docs/assets/figures/embankment.png)
+
+A coupled run: the factor of safety of an embankment built in three lifts,
+on the settled geometry and with the pore pressure and strength of each
+moment.
+
+```
+cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml
+python3 scripts/plot_stages.py out coupled.png
+```
+
+![Example: factor of safety against time for an embankment in three lifts](docs/assets/figures/coupled.png)
 
 Planned:
 
@@ -30,6 +52,16 @@ interface.
   of the coupling with isotache1d, and the validation plan
 - [`PLAN.md`](PLAN.md): work packages and open decisions
 - [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
+- [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file, the commands and the output files
+- [`docs/guide/coupled.md`](docs/guide/coupled.md): the coupled run, its coupling file and its output files
+- [`docs/theory/coupling.md`](docs/theory/coupling.md): what a coupled stage is made of
+- [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
+- [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
+- [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress
+- [`docs/theory/bishop.md`](docs/theory/bishop.md): Bishop, the grid search and its checks
+- [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
+- [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
+- [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
 
 ## Licence
 

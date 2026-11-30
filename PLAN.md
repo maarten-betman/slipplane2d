@@ -8,8 +8,161 @@ marked **ASK**.
 
 ## Current state
 
-Nothing is built. The repository holds the requirements, this plan and the
-conventions. No code, no tests.
+Done: WP0 to WP8.
+
+- WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
+  (binary `slipplane`, a stub until WP5), the error type, CI
+  (`.github/workflows/rust.yml`). Decisions 4 and 5 were not answered by
+  the owner; the recommendations are in use (separate repository; names as
+  recommended). Availability of the names on crates.io and PyPI is still
+  not checked; do that before WP11.
+- WP1: geometry (G1, G2, G5 and the single-stage part of G3), slip planes
+  as circle or polyline, slices with weight, line of action, base angle and
+  total vertical stress. The phreatic line is already used for the unit
+  weights; the rest of the water model is WP2. G4 (slip direction) belongs
+  to the methods and is fixed in WP4, see convention 1 in `CLAUDE.md`.
+
+- WP2: water (W1, W2, W4, W5): phreatic line, reference lines with a
+  head on each side, suction, free water as forces on the slices, a
+  `Field` on verticals and pore pressure from it in chosen soils. The
+  tier 1 check "equal water on both sides leaves F unchanged" needs
+  Bishop and comes with WP4.
+
+- WP3: strength and state (S1 to S6, S8): Mohr-Coulomb with dilatancy,
+  SHANSEP, Su table, su given directly, a second model above the phreatic
+  line, state points and state lines (POP, OCR, yield stress), yield
+  stress and su from a field. The formulas were checked against the
+  D-Stability manual 2024.01, sections 5.1 and 6.1 to 6.3, which could be
+  downloaded and read this time.
+
+- WP4: Bishop on one circle, the grid search with the moving grid, the
+  safety overview (M1, M4 to M6, Q1, Q4, Q5, G4). Checked against closed
+  forms, an independent Python calculation (`validation/bishop-reference`)
+  that reproduces Taylor's stability numbers, and ACADS 1(a) and 1(c);
+  see `benchmarks/README.md`. Taylor's table and the ACADS report were
+  not opened themselves; the benchmark page says what was.
+
+- WP5: the TOML case file, `slipplane run` and `check`, the CSV output
+  files, `scripts/plot.py`, the example `examples/embankment.toml`
+  (IO1, IO2, IO4). The ACADS cases are case files in `validation/acads`.
+  Two parts of Q3 were pulled forward from WP10 because the example
+  needed them: minimum depth and minimum length of a slip plane.
+
+- WP6: done in the isotache1d repository (its WP13, commit `113c05e`,
+  merged to main with its pull request 55, not tagged). What WP7 can use:
+  - per cell: `u_hydro`, `sig_tot`, `layer` (index in the layers of the
+    section), next to `z0`, `depth`, `u`, `sig_eff`, `eps`, `eps_vp`,
+    `sig_yield` and `su`;
+  - `SectionResult::state(section, it)` and
+    `load_step_state(section, i, Side)`: all verticals with surface,
+    load and fill height; the load step states are not interpolated;
+  - the same as files with `output.state = true` (`state_t<t>.csv`,
+    `state_step<t>_before.csv`, `_after.csv`) and in Python.
+  - The yield stress was already in isotache1d (its WP12, done there on
+    2026-11-29) and is not exactly C12: `max-stress` (default) is the
+    largest effective stress so far, `isotache` the larger of that and
+    `sigp0 * exp(eps_vp / (b - a))`. A coupled run that wants strength
+    gain by ageing needs `settings.yield_stress = "isotache"` in the
+    settlement case. isotache1d also computes `su` itself for soils with
+    `shansep`; WP7 has to say which of the two is used (decision 1).
+  - "After" a load step is one time step (`dt0`) later, not a fully
+    undrained state.
+  - A tag `v*` in isotache1d publishes to PyPI. Until the owner tags,
+    the coupling crate depends on a commit.
+
+- WP7: `crates/couple` (`slipplane-couple`) builds a stage from a state
+  of an isotache1d run (`build_stage`) and runs the search over time
+  (`coupled_run`); `slipplane coupled <settlement.toml> <coupling.toml>`
+  with `--check`, `stages.csv` and a directory per stage;
+  `examples/coupled/`, `scripts/plot_stages.py`. C1 to C4, C6 to C17, T2
+  and T3. Decisions 1 to 3: the owner said "then WP7" after the
+  recommendations were put to him, so they are in use: `su` from the
+  stress of the settlement run by default and from the slices as an
+  option (both reported), fill height `q / gamma_unsat`, reference time
+  of `S` and `m` equal to `tau0` unless `tau_ref` is given.
+  What differs from the requirements:
+  - C5 (a design profile for the top of the fill, as a check) is not
+    built.
+  - C12: the yield stress is the one isotache1d reports (see WP6 above),
+    not always `sigp0 * exp(eps_vp / (b - a))`.
+  - T3: "just after a load step" is one time step later, and only for a
+    load placed at once. A ramp has its stage at its end.
+  - The pore pressure of a cell has the static pressure at the elevation
+    it has now, not its initial pore pressure (C9 said "initial plus
+    excess"): a cell that settled has more water above it. With
+    `submergence = true` the two models then agree under a wide load
+    (C8). See `docs/theory/coupling.md`.
+  - The unit weight is one value per band of a layer (at most 1 m) and
+    per piece between verticals, not per cell (C6).
+  - `Field::clamped` was added to the core for the settled verticals.
+  - isotache1d is a git dependency on commit `113c05e`. Its pull request
+    (isotache1d #55) was merged with a merge commit on 2026-11-30, so the
+    commit is on main and the dependency stays valid. Move to a tag once
+    isotache1d has one.
+  - Tier 5 checks done: see `benchmarks/README.md`. Not done: the two
+    routes with state points and degrees of consolidation (needs WP10).
+
+- WP8: Spencer on a circle or a polyline (`spencer`), with the thrust
+  line, and the search with a seeded optimiser (`spencer_search`); case
+  file `settings.method = "spencer"`, `[plane]`, `[spencer_search]`; its
+  output files; the plot script draws a Spencer result (M3, M5, Q2, and
+  Q4 and Q5 for this search). Done-when: the infinite slope in four
+  variants, ACADS 3(a) and 3(b), Fredlund and Krahn case 1, the
+  optimiser against brute force for ten seeds; see `benchmarks/README.md`.
+  What differs from the plan or from D-Stability:
+  - The inclination applies to the effective interslice force; the water
+    on the sides of a slice is horizontal. D-Stability puts one angle on
+    the total (manual 7.6). Found by the infinite slope under water,
+    which fails otherwise. In WP12 expect small differences on slopes
+    with water; if the comparison needs it, add an option for the total
+    force.
+  - The optimiser is differential evolution, not a genetic algorithm.
+  - The non-circular ACADS problem that was done is 3 (weak layer); 2
+    (Talbingo dam) is not set up. Fredlund and Krahn: case 1 only (`ru`
+    is not an input).
+  - Spencer's charts (tier 2) were not used.
+  - A coupled run is still Bishop only.
+  - The Spencer constraints of Q3 (angle between slice bases, share of
+    the thrust line inside the body) are for WP10.
+
+Next: WP9 and WP10, independent of each other.
+
+Notes for later work packages:
+
+- A circle that cuts off several bodies: all are computed and the lowest
+  factor of safety counts, where D-Stability takes the largest body. In
+  WP12 expect differences from D-Stability on cases with a ditch or a
+  steep toe, and report them as such.
+- The case file has one stage and no fields (W4, S8): fields come from a
+  coupled run (WP7), stages with WP10. Output is CSV only; JSON (IO2 says
+  "CSV or JSON") was not needed yet.
+- The moving grid can stop in a local minimum (see the test
+  `the_grid_moves_to_the_minimum`). D-Stability's rule is the same.
+- D-Stability adds a resisting moment from the end sections for undrained
+  soil (manual 7.3.2.2). It is not built and not in the requirements;
+  decide in WP12 whether the comparison needs it.
+- Speed (N10): 93 025 circles on ACADS 1(a) with 0.5 m slices take 0.75 s
+  on the build machine (4 cores), without a spatial index. A coupled
+  stage has some 250 polygons; the example (2210 circles per stage, 10
+  stages) takes 9 s, of which 0.8 s is the settlement run: about 3000
+  circles per second. `Geometry::column` and the weight loop of the
+  slices go over all polygons; an index of polygons per strip of x would
+  help. Do it before Monte Carlo on coupled runs (WP13).
+- State points and lines: D-Stability lets a state line interpolate to
+  zero at a layer with a state point; here they do not interact. Compare
+  in WP12 on a case that has both.
+- A level surface gives circles with a driving moment of rounding size
+  and a factor of safety of 1e3 and more instead of `NoDrivingMoment`
+  (seen in a coupled stage with level fill, although the threshold is
+  already relative: 1e-10 of the loads). Harmless.
+- The Slide2 verification manual of Rocscience downloads from
+  `https://www.rocscience.com/assets/verification-and-theory/Slide2/Slide_SlopeStabilityVerification.pdf`
+  (22 MB): ACADS 1 to 5 with Spencer values, Fredlund and Krahn, and many
+  more non-circular cases for WP9 and WP10.
+- `Case::run` is for Bishop and `Case::solve` for any method; the Python
+  bindings (WP11) should expose `solve`.
+- The documentation site (Zensical, as isotache1d) is not set up; the
+  pages in `docs/` are plain Markdown until then.
 
 ## Open decisions
 
@@ -18,9 +171,9 @@ answer is given, the recommendation stands.
 
 | # | Decision | Recommendation | Needed before |
 | --- | --- | --- | --- |
-| 1 | Effective stress for SHANSEP in a coupled run: from isotache1d (C13) or from the slice weight as D-Stability does (C14) | C13 as default, C14 as option, both reported | WP7 |
-| 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only | WP7 |
-| 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise | WP7 |
+| 1 | Effective stress for SHANSEP in a coupled run: from isotache1d (C13) or from the slice weight as D-Stability does (C14) | C13 as default, C14 as option, both reported (in use since WP7) | WP7 |
+| 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only (C4 in use since WP7; the check is not built) | WP7 |
+| 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise (in use since WP7: `tau0` of the settlement case unless `tau_ref` is given) | WP7 |
 | 4 | Repository: this separate repository with a coupling crate, or crates inside isotache1d | Separate (this repository) | WP0 |
 | 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d`; availability on crates.io and PyPI is not checked yet | Core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
 | 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | Monte Carlo first, decide on FORM after WP13 | WP13 |

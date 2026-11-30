@@ -1,0 +1,61 @@
+# ACADS problem 3(a): a slope with a thin weak layer, search for the
+# critical slip surface with Spencer. Giam and Donald (1989). Coordinates
+# as printed in figure 19 of the GeoStudio verification manual. See
+# reference.csv and benchmarks/README.md.
+#
+# The water table lies at the base of the weak layer, so there is no pore
+# pressure on the slip surface.
+
+[[soil]]
+name = "soil 1"
+gamma_unsat = 18.84
+gamma_sat = 18.84
+strength = { model = "mohr_coulomb", c = 28.5, phi = 20.0 }
+
+[[soil]]
+name = "soil 2"
+gamma_unsat = 18.84
+gamma_sat = 18.84
+strength = { model = "mohr_coulomb", c = 0.0, phi = 10.0 }
+
+[[polygon]]
+soil = "soil 1"
+points = [[20.0, 27.0], [84.0, 27.0], [84.0, 40.0], [67.5, 40.0], [43.0, 27.75], [20.0, 27.75]]
+
+[[polygon]]
+soil = "soil 2"
+points = [[20.0, 26.5], [84.0, 26.5], [84.0, 27.0], [20.0, 27.0]]
+
+[[polygon]]
+soil = "soil 1"
+points = [[20.0, 20.0], [84.0, 20.0], [84.0, 26.5], [20.0, 26.5]]
+
+[water]
+phreatic_level = 26.5
+
+[settings]
+method = "spencer"
+max_slice_width = 0.5
+
+# Entry on the ground in front of the slope, two points along the base of
+# the weak layer (1 cm inside it), exit on the crest.
+[spencer_search]
+seed = 1
+population = 40
+generations = 60
+
+[[spencer_search.point]]
+from = [30.0, 27.75]
+to = [43.0, 27.75]
+
+[[spencer_search.point]]
+from = [36.0, 26.51]
+to = [50.0, 26.51]
+
+[[spencer_search.point]]
+from = [56.0, 26.51]
+to = [72.0, 26.51]
+
+[[spencer_search.point]]
+from = [62.0, 40.0]
+to = [83.0, 40.0]

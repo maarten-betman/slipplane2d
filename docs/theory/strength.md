@@ -1,0 +1,86 @@
+# Shear strength and state
+
+A soil has one strength model, and optionally a second one for the part at and above the phreatic line. The strength is evaluated at the middle of the base of each slice. Mohr-Coulomb, SHANSEP and the Su table follow the D-Stability manual 2024.01, sections 6.1 to 6.3; the undrained strength given directly is an addition.
+
+## Stresses
+
+The effective vertical stress at the middle of a slice base is the total vertical stress minus the pore pressure there:
+
+```math
+\sigma'_v = \sigma_v - u
+```
+
+It can be negative, for example under a high head. The undrained models then use zero; the value itself is kept in the result.
+
+## Mohr-Coulomb (drained)
+
+```math
+\tau = c' + \sigma'_n \tan\varphi'
+```
+
+`sigma_n'` is the effective normal stress on the slice base, which the limit-equilibrium method supplies. With a dilatancy angle `psi` the strength is (Davis, 1968; equation 6.1 of the manual):
+
+```math
+\tau = c'\,\frac{\cos\psi\,\cos\varphi'}{1 - \sin\psi\,\sin\varphi'} + \sigma'_n\,\frac{\cos\psi\,\sin\varphi'}{1 - \sin\psi\,\sin\varphi'}
+```
+
+For `psi = phi'` this is the first form, and that is what a soil without `psi` gets. For `psi = 0` it is `c' cos(phi') + sigma_n' sin(phi')`.
+
+!!! note
+    D-Stability's "Mohr-Coulomb advanced" has `psi = 0` as its default. Here the default is `psi = phi'`, the classic criterion. `psi` is accepted from 0 to `phi'`.
+
+## SHANSEP (undrained)
+
+```math
+s_u = S\,\sigma'_v \left(\frac{\sigma'_y}{\sigma'_v}\right)^m
+```
+
+and zero when `sigma_v'` is zero or less. `sigma_y'` is the yield stress, see below.
+
+## Su table (undrained)
+
+The table holds points of effective vertical stress and `su`. Between points it is linear, beyond the last point it is constant, and a table without a point at zero stress is extended to the origin.
+
+```math
+s_u = s_{u,table}(\sigma'_y)\left(\frac{\sigma'_v}{\sigma'_y}\right)^{1-m}
+```
+
+This is equation 6.18 of the manual with the yield stress as the highest effective stress the soil has had. With `m = 1` the strength is the table value at the yield stress. Without a state the yield stress equals `sigma_v'` and the strength is the table value at `sigma_v'`, for any `m`. SHANSEP is the special case of a table that is the straight line `S sigma_y'`.
+
+## Undrained strength given directly
+
+`su` at a reference elevation, plus an increase per metre below it. The result is never below zero. D-Stability does not have this model; most published benchmarks state the strength this way.
+
+## Two models in one soil
+
+A soil may have a second model that applies where the middle of the slice base lies at or above the phreatic line, and everywhere when the case has no water. A typical use is drained strength above the water and undrained below it.
+
+## Yield stress
+
+The state of a stage gives the yield stress. All state points and state lines of a stage have the same kind:
+
+| Kind | Yield stress |
+| --- | --- |
+| POP | `sigma_v' + POP` |
+| OCR | `sigma_v' * OCR` |
+| Yield stress | The value, but not below `sigma_v'` |
+
+`sigma_v'` here is the effective vertical stress of the stage itself. The yield stress is never below `sigma_v'`, so a soil without any state is normally consolidated.
+
+A **state point** gives its value to the whole polygon it lies in. A polygon takes at most one point.
+
+**State lines** are lines in the cross-section with a value against x. Between two state lines the value is linear along the vertical. Nothing is extrapolated: above the highest line, below the lowest line and beyond the end of a line there is no value, and the soil is normally consolidated there. A state point in a polygon goes before the lines.
+
+!!! note
+    D-Stability interpolates between a state line and a layer with a state point as if the value outside the layer were zero, and warns against combining them. Here they do not interact: a polygon with a point has that value, the rest follows the lines.
+
+How the yield stress carries over from one stage to the next (requirement S7) comes with the stages in work package 10.
+
+## Strength and yield stress from a field
+
+A field on verticals (see [Water](water.md)) can supply the yield stress or `su` directly, in the soils it is given for. This is how a coupled run with isotache1d passes its state.
+
+- A **yield stress field** replaces the state points and lines in its soils. The result is still not below `sigma_v'`.
+- An **su field** replaces the undrained model in its soils. Where such a soil is drained (Mohr-Coulomb above the phreatic line) the field is not used.
+
+A point in a covered soil that the field does not reach gives an error.

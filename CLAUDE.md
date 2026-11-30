@@ -10,24 +10,119 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status: nothing is built yet.** This file states the rules the code must
-follow. Commands and layout are filled in by WP0.
+**Status:** WP0 to WP8 are done: geometry, slices, water, strength, Bishop
+with the grid search, Spencer with its search, the case file and the
+command line program, and the coupled run on an isotache1d settlement
+case. WP6 (the state that
+isotache1d hands over) was done in the isotache1d repository. See
+"Current state" in `PLAN.md`.
 
-## Planned layout
+## Commands
+
+```
+cargo test --release                              # must pass before and after every change
+cargo run --release -- run examples/embankment.toml   # example case: result on screen + CSV files in out/
+cargo run --release -- check <case.toml>          # validate a case file without computing
+cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml   # coupled run
+cargo run --release -- coupled <settlement.toml> <coupling.toml> --check   # validate both files
+cargo clippy --workspace --all-targets -- -D warnings
+
+python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
+python3 scripts/plot_stages.py out [figure.png]   # draw the files of a coupled run
+python3 validation/bishop-reference/reference.py  # rewrite reference.csv (pure Python, under 10 s)
+```
+
+## Layout
 
 Cargo workspace, as isotache1d.
 
-- `crates/core`: geometry, slices, water, strength models, the three
-  methods, the searches, Monte Carlo, errors; no third-party dependencies
-- `crates/couple`: builds stages from an isotache1d result; depends on
-  `core` and on the `isotache1d` crate
-- `crates/cli`: TOML schema, `run`, `check`, `mc`, `coupled`, output files;
-  serde, toml and clap live here
+- `crates/core` (`slipplane2d`): the model, no third-party dependencies
+  - `src/geometry.rs` soils, polygons and their validation (`Geometry::new`),
+    conversion from layers with base polylines (`Geometry::from_layers`),
+    the soil column at an x, the total vertical stress at a point
+  - `src/bishop.rs`   Bishop on a circle (`bishop`), the grid search with
+    the moving grid and the safety overview (`bishop_search`), `Stage`
+  - `src/spencer.rs`  Spencer on any slip plane (`spencer`), the search
+    area and the seeded optimiser (`spencer_search`)
+  - `src/slip.rs`     slip planes: circle or polyline
+  - `src/slice.rs`    where a slip plane cuts the soil (`sliding_bodies`) and
+    the slices above it (`slices`)
+  - `src/strength.rs` strength models (`Strength`), the yield stress of a
+    stage (`State`), strength at the base of a slice (`base_strength`)
+  - `src/water.rs`    phreatic line, reference lines with heads, free
+    water, `Field` on verticals and pore pressure from it
+  - `src/error.rs`    `Error::{InvalidInput, Rejected, NoSlipPlane}`, the reasons to
+    reject a slip plane (`Reject`) and the validation helpers
+  - `tests/`          geometry and slices against plane geometry and hand
+    calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
+    (`water.rs`, with Archimedes on the sliding body), every strength
+    model against its formula (`strength.rs`), Bishop against closed
+    forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), Spencer
+    against the infinite slope, Fredlund and Krahn and ACADS 3, and its
+    optimiser against brute force (`spencer.rs`), one test per validation rule
+    and per reason to reject (`validation.rs`)
+- `crates/couple` (`slipplane-couple`): a stage of the stability model
+  from a state of an isotache1d run; depends on `core` and on the
+  `isotache1d` crate (a git dependency on a commit, see `PLAN.md`)
+  - `src/lib.rs`      `Coupling` (fill, strengths, options) and its
+    checks, `Coupling::verticals`, `build_stage` (settled geometry, unit
+    weights, pore pressure field, `su` and yield stress fields, the
+    stress check), `coupled_run` (the stages in time)
+  - `tests/coupling.rs` a wide load against the settlement run itself
+    (total stress, mass, pore pressure, `su`), unloading, the reference
+    time, the verticals, the pattern in time, one test per rule
+- `crates/cli` (`slipplane-cli`, binary `slipplane`): serde, toml and clap
+  live here
+  - `src/input.rs`    TOML schema, converted to core types (`Case`)
+  - `src/output.rs`   the summary on the screen and the CSV files
+  - `src/coupled.rs`  the coupling file, `CoupledCase` (reads the
+    settlement case with the `isotache-cli` crate), the table of stages,
+    `stages.csv` and a directory per stage
+  - `tests/cases.rs`  the example, the ACADS cases, the output files, one
+    entry per rule of the case file (`bad_cases()`, and
+    `bad_spencer_cases()` for a Spencer case), and `check` against `run`
+  - `tests/coupled.rs` the coupled example (its factors of safety), its
+    files, one entry per rule of the coupling file (`bad_couplings()`),
+    `--check` against a run
+- `examples/embankment.toml`: the example case, with every part of the
+  case file commented; a CLI test holds its factor of safety (1.287)
+- `examples/coupled/`: `settlement.toml` (an isotache1d case: an
+  embankment in three lifts) and `coupling.toml`, with every key
+  commented; a CLI test holds its factors of safety
+- `scripts/plot.py`: draws the files of `slipplane run`;
+  `docs/assets/figures/embankment.png` is its figure of the example.
+  `scripts/plot_stages.py`: the factor of safety against time of a
+  coupled run and its lowest stage; `docs/assets/figures/coupled.png`
+- `.github/workflows/rust.yml`: tests and clippy on pull requests and on
+  pushes to main
+- `docs/theory/geometry.md`: the rules of geometry and slices;
+  `docs/theory/water.md`: pore pressure and free water;
+  `docs/theory/strength.md`: strength models and yield stress;
+  `docs/theory/bishop.md`: Bishop, the grid search and its checks;
+  `docs/theory/spencer.md`: Spencer, its search and its checks;
+  `docs/theory/coupling.md`: what a coupled stage is made of;
+  `docs/guide/case-file.md`: the case file, the commands and the
+  output files; `docs/guide/coupled.md`: the coupled run, the coupling
+  file and its output; `docs/guide/limitations.md`: what the package
+  does not do
+
+- `validation/acads/`: ACADS problems 1(a), 1(c) (Bishop), 3(a) and 3(b)
+  (Spencer) as case files, with `reference.csv` (published values, their
+  source, the accepted range); a CLI test runs them
+- `validation/fredlund-krahn/case1.toml`: the homogeneous slope of
+  Fredlund and Krahn (1977) with the circle of the paper; a CLI test
+  runs it with Spencer and with Bishop
+- `validation/bishop-reference/`: `reference.py`, an independent
+  calculation in pure Python (phi = 0 stability numbers, Bishop on one
+  circle), and its output `reference.csv`; the Bishop tests quote it
+- `benchmarks/README.md`: benchmark results, their sources, and the
+  not-reproduced table
+
+Planned, not there yet:
+
 - `crates/py`: PyO3 bindings
 - `validation/<id>/`: case files, reference values as CSV with their
   origin, `plot.py`
-- `benchmarks/README.md`: benchmark results and the not-reproduced table
-- `docs/`: theory, user guide, validation, limitations
 
 ## Units
 
@@ -39,34 +134,182 @@ nowhere else.
 
 ## Numerical conventions that must not change silently
 
-Each of these is fixed in WP0 or in the work package that first needs it,
-written down here with its value, and tested.
+Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8. The others are fixed in the
+work package that first needs them, written down here with their value,
+and tested.
 
-1. **Slice base angle and direction of sliding.** One sign convention for
-   the base angle, for both slip directions.
+0. **Tolerances and slices.** Two points closer than `TOL` = 1e-9 m are
+   one point. A gap or an overlap between polygons up to `TOL_GAP` =
+   1e-6 m is accepted, a layer thinner than that is pinched out, and slice
+   boundaries closer than that are merged. The base of a slice is the
+   straight line between its two end points on the slip plane (the chord
+   of a circle); weight, angle, length and the middle of the base all
+   belong to that line. The weight is the exact area of every polygon
+   inside the slice above that line, split at the phreatic line.
+1. **Slice base angle and direction of sliding.** `alpha` is
+   `atan2(y_right - y_left, width)` of the base: positive when the base
+   rises towards +x, whatever the direction of sliding. The driving
+   moment about the centre is positive when it turns the body to the
+   left (towards -x). The methods use `alpha_d`, `alpha` for sliding to
+   the left and `-alpha` for sliding to the right, so a mirrored case
+   gives the same result.
 2. **Factor of safety.** Available over mobilised shear strength, the same
-   along the whole slip plane, for all methods; with the convergence
-   tolerance of its iteration.
+   along the whole slip plane, for all methods. Bishop:
+   `F = R sum(tau l) / |M_d|` with
+   `tau = (c + sigma_v' tan(phi)) / (1 + tan(alpha_d) tan(phi) / F)`,
+   `sigma_v'` at the middle of the base, `l` the length of the chord,
+   and `M_d` from the slice weights at their lines of action plus the
+   free water. Fixed-point iteration from 1 until two values differ less
+   than `F_TOLERANCE` = 1e-8, at most 200 steps.
 3. **Where strength is evaluated.** At the middle of the slice base, with
-   the soil found there.
-4. **Tension and negative effective stress.** Which quantity is clamped,
-   and at what value; steep negative base angles in Bishop. Reported per
-   slice when it happens.
-5. **Interpolation of fields.** First along the vertical between cell
-   centres, then in x between verticals. No extrapolation.
-6. **Total vertical stress at a point.** The weight of the column above it
-   plus spread loads, on the geometry of the stage.
-7. **Rejected, never repaired.** A slip plane that leaves the model or cuts
-   a forbidden line is rejected.
-8. **Coupled strength.** In a coupled run `su` comes from the effective
-   vertical stress and the yield stress of isotache1d
-   (`su = S * sig_eff * (sigma_y / sig_eff)^m`, with
-   `sigma_y = sigp0 * exp(eps_vp / (b - a))`), not from the slice weight,
-   unless the option for the slice weight is on. See
-   `docs/requirements.md`, section 4.4.
-9. **Seeds.** A seed gives the same slip plane and the same Monte Carlo
-   result on any number of threads. All random numbers are drawn up front
-   in a fixed order.
+   the soil found there. A point on the boundary between two polygons
+   belongs to the upper one.
+4. **Tension and negative effective stress.** As D-Stability: in the
+   formula for `tau` the angle is not taken below
+   `atan(tan(phi)/F)/2 - 45 degrees`, and when
+   `sigma_n' = sigma_v' - tau/F tan(alpha_d)` is negative it is set to
+   zero and `tau = c`. Both are flagged per slice (`alpha_limited`,
+   `no_tension`). Undrained slices are not touched.
+5. **Interpolation of fields.** First along the two verticals next to the
+   point, between the points of each vertical (cell centres), then in x
+   between the verticals (`Field::value`). No extrapolation: outside the
+   verticals, or above the highest or below the lowest point of either
+   vertical, there is no value, and a pore pressure asked there in a soil
+   the field covers is an error. A clamped field (`Field::clamped`, off
+   by default) holds the end value of a vertical above and below it; in
+   x it does not extrapolate either.
+6. **Total vertical stress at a point.** The weight of the soil column
+   above it on the geometry of the stage: unsaturated unit weight above
+   the phreatic line, saturated below, zero above the surface
+   (`Geometry::total_vertical_stress`), plus `GAMMA_W` times the depth of
+   free water above it (`Slice::sigma_v`). Spread loads (WP10) are added
+   to it. On a vertical boundary the column just right
+   of it counts.
+7. **Rejected, never repaired.** A slip plane is rejected (`Reject`) when
+   it cuts off no soil, leaves the model through a side or the base, does
+   not start and end on the surface (a polyline with an end off the
+   surface, a circle whose lower half ends inside the soil), is a
+   polyline that comes above the surface on its way, slides against the
+   direction asked for, has no driving moment, or does not converge.
+   Touching the base of the model is allowed. A circle that cuts off
+   several bodies is not rejected: every body is computed and the lowest
+   factor of safety counts (D-Stability takes the largest body; do not
+   go back to that, it misses the critical circle of a steep slope, see
+   `taylor_stability_numbers`). Forbidden lines follow in WP10.
+8. **Coupled strength.** In a coupled run `su` of a soil with SHANSEP
+   comes from the effective vertical stress and the yield stress of the
+   cells of isotache1d (`su = S * sig_eff^(1-m) * sigma_y^m`, a field),
+   not from the slice weight, unless `su_stress` is `Slices`: then the
+   yield stress is the field and the stress that of the slices. The
+   yield stress is `CellState::sig_yield` of isotache1d (its
+   `settings.yield_stress`), times `(tau0 / tau_ref)^(c/(b-a))` when
+   `tau_ref` is given, and never below `sig_eff`. `S` and `m` are those
+   of the coupling, not `shansep` of the settlement case. Both fields are
+   constant from a cell to the boundary of its layer and clamped. Every
+   stage also gives the factor of safety of its critical circle with the
+   other choice.
+9. **Seeds and threads.** A seed gives the same slip plane and the same
+   Monte Carlo result on any number of threads. All random numbers are
+   drawn up front in a fixed order. The grid search has no random
+   numbers; its circles are ordered by x of the centre, then y, then
+   tangent line, and of equal factors of safety the first wins.
+10. **Pore pressure from heads.** Along a vertical the head is piecewise
+    linear in elevation: the phreatic level at the phreatic line,
+    `head_above` and `head_below` at a reference line, constant below the
+    lowest line; `u = GAMMA_W * (head - y)`. Zero above the phreatic line
+    and wherever it comes out negative, unless suction is on. A reference
+    line at or above the phreatic level at an x is not used there. A
+    pore pressure field is the full pore pressure and replaces this
+    inside the soils it covers; the phreatic line still sets unit weights
+    and free water. Free water acts normal to the surface, and on a
+    vertical step it acts on the slice at the high side.
+11. **Strength and yield stress.** `sigma_v' = sigma_v - u` at the
+    middle of the slice base, not clamped in the result; the undrained
+    models use `max(sigma_v', 0)`. The yield stress is never below
+    `sigma_v'`; without state the soil is normally consolidated. Formulas
+    as in the D-Stability manual 2024.01: Mohr-Coulomb with dilatancy
+    (6.1; default `psi = phi`, unlike D-Stability's 0), SHANSEP (6.13),
+    Su table as `table(sigma_y') * (sigma_v'/sigma_y')^(1-m)` (6.18). A
+    state point holds for its whole polygon and goes before state lines;
+    state lines are not extrapolated. `strength_above` applies at and
+    above the phreatic line and everywhere without water. An su field
+    replaces undrained models only.
+12. **Constraints on a slip plane.** `min_depth`: the highest slice,
+    from the middle of its base to the surface, must be at least this
+    high; `min_length`: the sum of the base lengths must be at least
+    this. Both are 0 (off) by default and then change nothing. A slip
+    plane that fails is rejected (`TooShallow`, `TooShort`), per body.
+13. **Case file.** `check` and `run` refuse the same files with the same
+    message: everything a run can reject as input is checked when the
+    file is read. That is why water lines must span the whole model in a
+    case file, though the core only needs them where a slip plane asks.
+    A valid case without a result (`Rejected`, `NoSlipPlane`) is not a
+    bad file.
+
+14. **Coupled stage.** Built from a `SectionState` of isotache1d
+    (`build_stage`); do not change these silently:
+    - The base of a vertical does not move; cell thickness is
+      `h0 * exp(-eps)` (natural) or `h0 * (1 - eps)` (linear), added
+      from the base up. The strains are used, not the depths (at an
+      output time the two are interpolated separately).
+    - Fill height is `load / gamma_unsat` of the fill of the coupling,
+      on the settled surface; below `TOL_GAP` there is no fill. Loads
+      with `fill` must have its unit weights. A negative total load is
+      refused.
+    - Unit weights of a piece with compression ratio `r = A0 / A`:
+      `gamma_unsat * r` and `gamma_sat * r - GAMMA_W * (r - 1)`. A layer
+      is cut into bands of at most `max_band` of original thickness (the
+      same number at every vertical), a band into pieces between
+      verticals, merged while their ratios differ at most `merge` from
+      that of the first panel of the piece. A piece ends where its band
+      has no thickness.
+    - Pore pressure of a cell: `GAMMA_W * max(0, level - y_now)` plus
+      `u_hydro - GAMMA_W * max(0, z0 - phreatic depth)` plus the excess
+      pore pressure. Points at the top (no excess) and the base (no
+      excess with a drained bottom) of each vertical; clamped. The field
+      covers all soils but the fill; the water table is the phreatic
+      line.
+    - Verticals (`Coupling::verticals`): the ends, every kink of the
+      surface, the layer bases and the loads, `FACE_OFFSET` = 1e-3 m
+      outside a vertical face of a load, and at most `max_spacing` apart.
+    - Stages (`coupled_run`): the times asked for, the end of every ramp
+      (`Moment::Before`, the state at the load step) and one time step
+      after every load placed at once (`Moment::After`), in order of
+      time. A stage whose search finds no circle has no result and is
+      not an error.
+    - The stress check compares `sig_eff + pore pressure` of every cell
+      with the weight of soil and water above it in the stage.
+
+15. **Spencer.** Effective interslice force of the left part on the
+    right part `(E, s E tan(theta))`, `s` = +1 for sliding to the left
+    and -1 to the right, one `theta` for all slices. Base forces act in
+    the middle of the base. The pore water pressure on the two sides of
+    a slice is a horizontal load of the slice, integrated along the side
+    (`side_water`); the inclination does not apply to it. Do not go back
+    to one angle on the total force: the infinite slope under water and
+    with parallel flow then fail. `F` and `theta` make the rest force
+    and the rest moment of the body zero, to `EQUILIBRIUM_TOLERANCE` =
+    1e-10 of the loads; Newton from `theta` = 0, and a slip plane that
+    does not converge is rejected (`NoConvergence`). The direction of
+    sliding is the sign of `sum((W + V) sin(alpha) - H cos(alpha))`. A
+    drained slice with a negative effective normal force keeps its
+    cohesion only (`no_tension`). `e_left`, `e_right` and the thrust
+    line are effective force and water together.
+    Search: a point per `SearchPoint`, the first and last on the surface;
+    differential evolution rand/1/bin with F = 0.7, CR = 0.9, reflection
+    at the bounds, own xorshift generator; all draws of a generation are
+    made before its slip planes are computed (see 9). A slip plane
+    without a result counts as infinitely bad. `on_bound` when a value
+    is within 1e-3 of 0 or 1.
+
+## Branches
+
+A branch is named after the work on it, in lower case with hyphens:
+`wp9-uplift-van`, `fix-thrust-line`, `docs-coupled-run`. One work package
+or one fix per branch. Do not use a generated name such as
+`claude/determined-maxwell-4vvp2e`; when a tool hands out such a name, make
+a branch with a proper name instead and open the pull request from that.
 
 ## Rules for changes
 
@@ -79,7 +322,10 @@ written down here with its value, and tested.
 - The core crate stays free of third-party dependencies.
 - No `unwrap()`/`panic!` on user input. Core functions that take input
   return `Result<_, Error>`; a new input field gets a validation rule and a
-  test.
+  test, and a new field of the case file an entry in `bad_cases()` of
+  `crates/cli/tests/cases.rs` and a line in `docs/guide/case-file.md`
+  (for the coupling file: `bad_couplings()` of
+  `crates/cli/tests/coupled.rs` and `docs/guide/coupled.md`).
 - An option that is off leaves results bit-for-bit unchanged.
 - Soil parameters in the examples and in tests are illustrative, not site
   data, unless a validation case names their source.
