@@ -48,9 +48,8 @@ Done: WP0 to WP8.
   Two parts of Q3 were pulled forward from WP10 because the example
   needed them: minimum depth and minimum length of a slip plane.
 
-- WP6: done in the isotache1d repository (its WP13, commit `113c05e` on
-  the branch `claude/determined-maxwell-4vvp2e`, not merged and not
-  tagged yet). What WP7 can use:
+- WP6: done in the isotache1d repository (its WP13, commit `113c05e`,
+  merged to main with its pull request 55, not tagged). What WP7 can use:
   - per cell: `u_hydro`, `sig_tot`, `layer` (index in the layers of the
     section), next to `z0`, `depth`, `u`, `sig_eff`, `eps`, `eps_vp`,
     `sig_yield` and `su`;
@@ -96,11 +95,10 @@ Done: WP0 to WP8.
   - The unit weight is one value per band of a layer (at most 1 m) and
     per piece between verticals, not per cell (C6).
   - `Field::clamped` was added to the core for the settled verticals.
-  - isotache1d is a git dependency on commit `113c05e`, which is on a
-    branch with an open pull request (isotache1d #55). **When that pull
-    request is merged, point `crates/couple/Cargo.toml` and
-    `crates/cli/Cargo.toml` to the merge commit or a tag**; a squash
-    merge can make `113c05e` unreachable and break the build.
+  - isotache1d is a git dependency on commit `113c05e`. Its pull request
+    (isotache1d #55) was merged with a merge commit on 2026-11-30, so the
+    commit is on main and the dependency stays valid. Move to a tag once
+    isotache1d has one.
   - Tier 5 checks done: see `benchmarks/README.md`. Not done: the two
     routes with state points and degrees of consolidation (needs WP10).
 
