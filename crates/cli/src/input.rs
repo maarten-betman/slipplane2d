@@ -320,6 +320,9 @@ enum StateKindIn {
 #[serde(deny_unknown_fields)]
 struct StateIn {
     kind: StateKindIn,
+    /// hold the value of the outer state lines above and below them
+    #[serde(default)]
+    extend: bool,
     #[serde(default)]
     point: Vec<StatePointIn>,
     #[serde(default)]
@@ -332,6 +335,12 @@ struct StatePointIn {
     x: f64,
     y: f64,
     value: f64,
+    /// the kind of this point, when it is not that of the state
+    kind: Option<StateKindIn>,
+    /// a yield stress that holds at the point itself: its polygon gets
+    /// the POP that gives it there
+    #[serde(default)]
+    at_point: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -339,6 +348,8 @@ struct StatePointIn {
 struct StateLineIn {
     line: Vec<Point>,
     value: Vec<Point>,
+    /// the value below the line, when it jumps there
+    value_below: Option<Vec<Point>>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -563,8 +574,23 @@ pub struct Case {
 #[derive(Clone, Debug)]
 pub struct StateSpec {
     pub kind: StateKind,
-    pub points: Vec<StatePoint>,
+    /// the state points, each with its own kind
+    pub points: Vec<(StatePoint, StateKind)>,
     pub lines: Vec<StateLine>,
+    pub extend: bool,
+}
+
+impl StateSpec {
+    /// The state on `geometry`, with the POP of every state point of
+    /// kind POP times `pop_factor` of that point.
+    pub fn build(&self, geometry: &Geometry, pop_factor: impl Fn(&StatePoint) -> f64) -> Result<State, Error> {
+        let mut state = State::new(geometry, self.kind, &[], self.lines.clone())?.extended(self.extend);
+        for (i, (p, kind)) in self.points.iter().enumerate() {
+            let value = if *kind == StateKind::Pop { p.value * pop_factor(p) } else { p.value };
+            state = state.with_point(geometry, i, StatePoint { value, ..*p }, *kind)?;
+        }
+        Ok(state)
+    }
 }
 
 /// The result of a Spencer run.
@@ -718,28 +744,6 @@ impl Parts {
             }
         };
 
-        let mut state_spec = None;
-        let state = match &self.state {
-            None => None,
-            Some(s) => {
-                let kind = match s.kind {
-                    StateKindIn::Pop => StateKind::Pop,
-                    StateKindIn::Ocr => StateKind::Ocr,
-                    StateKindIn::YieldStress => StateKind::YieldStress,
-                };
-                let points: Vec<StatePoint> = s.point.iter().map(|p| StatePoint { x: p.x, y: p.y, value: p.value }).collect();
-                let mut lines = Vec::new();
-                for (i, l) in s.line.iter().enumerate() {
-                    lines.push(StateLine {
-                        line: Polyline::new(&format!("state line {i}"), &l.line)?,
-                        value: Polyline::new(&format!("state line {i}: value"), &l.value)?,
-                    });
-                }
-                state_spec = Some(StateSpec { kind, points: points.clone(), lines: lines.clone() });
-                Some(State::new(&geometry, kind, &points, lines)?)
-            }
-        };
-
         let degrees = |map: &BTreeMap<String, f64>, what: &str| -> Result<Vec<(usize, f64)>, CliError> {
             map.iter().map(|(soil, degree)| Ok((index(soil, what)?, *degree))).collect()
         };
@@ -768,6 +772,57 @@ impl Parts {
             loads.consolidation.push(SoilConsolidation { load: index(&c.load, &what)?, soil: index(&c.soil, &what)?, degree: c.degree });
         }
         loads.validate(&geometry)?;
+
+        let mut state_spec = None;
+        let state = match &self.state {
+            None => None,
+            Some(s) => {
+                let core = |k: StateKindIn| match k {
+                    StateKindIn::Pop => StateKind::Pop,
+                    StateKindIn::Ocr => StateKind::Ocr,
+                    StateKindIn::YieldStress => StateKind::YieldStress,
+                };
+                let kind = core(s.kind);
+                // the stage without its state, for the stress at a point
+                let bare = StageData { geometry: geometry.clone(), water: water.clone(), loads: loads.clone(), state: None };
+                let mut points: Vec<(StatePoint, StateKind)> = Vec::new();
+                for (i, p) in s.point.iter().enumerate() {
+                    let own = p.kind.map_or(kind, core);
+                    let mut point = StatePoint { x: p.x, y: p.y, value: p.value };
+                    if !p.at_point {
+                        points.push((point, own));
+                        continue;
+                    }
+                    if own != StateKind::YieldStress {
+                        return Err(invalid(format!("state point {i}: at_point is for a point of kind \"yield_stress\"")));
+                    }
+                    if !(p.value.is_finite() && p.value > 0.0) {
+                        return Err(invalid(format!("state point {i}: the yield stress must be positive, got {}", p.value)));
+                    }
+                    let stress = bare
+                        .effective_stress(p.x, p.y)?
+                        .ok_or_else(|| invalid(format!("state point {i} ({}, {}) is not in the soil", p.x, p.y)))?;
+                    point.value = (p.value - stress.max(0.0)).max(0.0);
+                    points.push((point, StateKind::Pop));
+                }
+                let mut lines = Vec::new();
+                for (i, l) in s.line.iter().enumerate() {
+                    lines.push(StateLine {
+                        line: Polyline::new(&format!("state line {i}"), &l.line)?,
+                        value: Polyline::new(&format!("state line {i}: value"), &l.value)?,
+                        value_below: match &l.value_below {
+                            Some(v) => Some(Polyline::new(&format!("state line {i}: value_below"), v)?),
+                            None => None,
+                        },
+                    });
+                }
+                let spec = StateSpec { kind, points, lines, extend: s.extend };
+                let built = spec.build(&geometry, |_| 1.0)?;
+                state_spec = Some(spec);
+                Some(built)
+            }
+        };
+
         if !loads.is_empty() && water.is_none() && loads_have_degrees(&loads) {
             return Err(invalid("degrees of consolidation are given but no water: excess pore pressure needs a phreatic line".into()));
         }
@@ -954,12 +1009,13 @@ impl Case {
             let mut found = false;
             for (_, b) in &built {
                 let Some(spec) = &b.state_spec else { continue };
-                if spec.kind != StateKind::Pop || !spec.lines.is_empty() {
+                let in_soil = |p: &StatePoint| b.geometry.polygon_at(p.x, p.y).is_some_and(|ip| b.geometry.polygons()[ip].soil == *soil);
+                if !spec.lines.is_empty() || spec.points.iter().any(|(p, kind)| *kind != StateKind::Pop && in_soil(p)) {
                     return Err(invalid(format!(
                         "monte carlo: the POP of soil '{name}' can vary only with state points of kind \"pop\", without state lines"
                     )));
                 }
-                found |= spec.points.iter().any(|p| b.geometry.polygon_at(p.x, p.y).is_some_and(|ip| b.geometry.polygons()[ip].soil == *soil));
+                found |= spec.points.iter().any(|(p, _)| in_soil(p));
             }
             if !found {
                 return Err(invalid(format!("monte carlo: soil '{name}' has a variation of POP but no state point gives it one")));

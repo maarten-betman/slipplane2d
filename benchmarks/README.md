@@ -118,10 +118,25 @@ Ladd (1991), "Stability evaluation during staged construction", Journal of Geote
 
 Not done yet from tier 5 of the validation plan: the same case by two routes with state points and degrees of consolidation (needs work package 10), Muar, and an isotache1d validation case with drains (work package 14).
 
-## Not reproduced
+## D-Stability
 
-Nothing so far.
+Computed D-Stability files from the test data of Deltares GEOLib, turned into case files by `validation/dstability/compare.py`; the numbers are in `validation/dstability/public/comparison.csv` and the page is `docs/validation/dstability.md`. Test: `crates/cli/tests/dstability.rs`.
+
+| File (saved by) | Calculation | D-Stability | Package on its slip plane | Package, own search | Accepted |
+| --- | --- | --- | --- | --- | --- |
+| Tutorial (2025.01) | Bishop, one circle | 1.2851 | 1.2847 | | within 0.005 |
+| Tutorial (2025.01) | Bishop, grid search | 1.0043 | 1.0036 | 1.0038 | within 0.005, search within 0.01 |
+| Tutorial (2025.01) | Spencer, one slip plane | 1.7606 | 1.7312 | | explained: below by less than 0.035 |
+| Tutorial (2025.01) | Spencer, search | 1.0849 | 1.0787 | 1.0638 | explained; the search not above the slip plane |
+| example_1 (2023.00) | Bishop, grid search | 1.5336 | 1.5279 | 1.5291 | search within 0.005 |
+| example_1 (2023.00) | Bishop, one circle | 1.5415 | 1.5350; 1.5422 with its slices of 1 m | | within 0.001 with slices of 1 m |
+
+Per slice on the tutorial the largest difference in stress, pore pressure, yield stress and `su` is 0.36 % of the largest value for Bishop and 0.59 % (one slice) for Spencer; the medians are below 0.05 %. The Spencer difference is the inclination of the interslice force, which D-Stability puts on the water as well; see the page.
+
+## Not reproduced
 
 | Case | Expected | Found | Cause |
 | --- | --- | --- | --- |
-| | | | |
+| D-Stability tutorial, Spencer on one slip plane | 1.7606 | 1.7312 | D-Stability inclines the whole force between slices, water included; here the water on the side of a slice is horizontal (convention 15). The slices agree, so the cause is the method. To be confirmed by `spencer-dry` and `spencer-water` |
+| D-Stability tutorial, Spencer search, on its slip plane | 1.0849 | 1.0787 | The same |
+| `ResultExample.stix` of GEOLib's test data (Bishop, Spencer and Uplift-Van) | 0.7907, 1.0902, 1.0840, 2.7981 | not run | The file has state lines of different kinds in one stage, a tree load, a geotextile and a nail, which a case file does not hold |

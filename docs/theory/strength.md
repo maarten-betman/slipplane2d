@@ -57,7 +57,7 @@ A soil may have a second model that applies where the middle of the slice base l
 
 ## Yield stress
 
-The state of a stage gives the yield stress. All state points and state lines of a stage have the same kind:
+The state of a stage gives the yield stress. A state has a kind, which holds for its state lines and for its state points; a point may have a kind of its own:
 
 | Kind | Yield stress |
 | --- | --- |
@@ -67,12 +67,12 @@ The state of a stage gives the yield stress. All state points and state lines of
 
 `sigma_v'` here is the effective vertical stress of the stage itself. The yield stress is never below `sigma_v'`, so a soil without any state is normally consolidated.
 
-A **state point** gives its value to the whole polygon it lies in. A polygon takes at most one point.
+A **state point** gives its value to the whole polygon it lies in. A polygon takes at most one point. A yield stress can also be given as the yield stress at the point itself (`at_point` in the case file): the polygon then gets the POP that gives it there, `value - sigma_v'` at the point and not below zero, with `sigma_v'` that of the stage, its loads and excess pore pressure included. That is what D-Stability does with a yield stress in a state point.
 
-**State lines** are lines in the cross-section with a value against x. Between two state lines the value is linear along the vertical. Nothing is extrapolated: above the highest line, below the lowest line and beyond the end of a line there is no value, and the soil is normally consolidated there. A state point in a polygon goes before the lines.
+**State lines** are lines in the cross-section with a value against x. Between two state lines the value is linear along the vertical. A line can have a second value that holds just below it (`value_below`): the value then jumps at the line, and a point on the line has the upper value. Nothing is extrapolated: above the highest line, below the lowest line and beyond the end of a line there is no value, and the soil is normally consolidated there. An extended state (`extend`, off by default) holds the value of the highest line above it and that of the lowest line below it, as D-Stability does. A state point in a polygon goes before the lines.
 
 !!! note
-    D-Stability interpolates between a state line and a layer with a state point as if the value outside the layer were zero, and warns against combining them. Here they do not interact: a polygon with a point has that value, the rest follows the lines.
+    D-Stability interpolates between a state line and a layer with a state point as if the value outside the layer were zero, and warns against combining them. Here they do not interact: a polygon with a point has that value, the rest follows the lines. On the tutorial of D-Stability, which has both, the yield stress agrees within 0.2 % (see [the comparison](../validation/dstability.md)).
 
 How the yield stress carries over from one stage to the next (requirement S7) comes with the stages in work package 10.
 

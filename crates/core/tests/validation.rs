@@ -393,9 +393,18 @@ fn state_rules() {
     let line = |y: f64, v: f64| StateLine {
         line: Polyline::new("line", &[(0.0, y), (40.0, y)]).unwrap(),
         value: Polyline::new("value", &[(0.0, v), (40.0, v)]).unwrap(),
+        value_below: None,
     };
     assert!(invalid(State::new(&g, StateKind::Ocr, &[], vec![line(8.0, 0.5)])).contains("state line 0: OCR"));
     assert!(invalid(State::new(&g, StateKind::Pop, &[], vec![line(4.0, 5.0), line(8.0, 5.0)])).contains("state line 1 lies above"));
+    // the value below a line follows the rule of its kind too
+    let mut jump = line(8.0, 5.0);
+    jump.value_below = Some(Polyline::new("value", &[(0.0, -5.0), (40.0, -5.0)]).unwrap());
+    assert!(invalid(State::new(&g, StateKind::Pop, &[], vec![jump])).contains("state line 0: POP must be zero or more"));
+    // a point with a kind of its own
+    let empty = || State::new(&g, StateKind::Pop, &[], vec![]).unwrap();
+    assert!(invalid(empty().with_point(&g, 0, point(5.0, 5.0, 0.5), StateKind::Ocr)).contains("OCR must be 1 or more"));
+    assert!(invalid(empty().with_point(&g, 0, point(5.0, 11.0, 2.0), StateKind::Ocr)).contains("not in the soil"));
 }
 
 #[test]

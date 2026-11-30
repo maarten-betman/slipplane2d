@@ -1,0 +1,63 @@
+# bishop-load: comparison with D-Stability.
+# Bishop on one circle: a uniform load of 13 kPa on the crest, spread at 30 degrees, 30 % consolidated in the clay.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "fill"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 2.0, phi = 30.0 }
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "shansep", s = 0.25, m = 0.8 }
+strength_above = { model = "mohr_coulomb", c = 2.0, phi = 22.0 }
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[polygon]]
+soil = "fill"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "clay"
+points = [[-20.0, -6.0], [40.0, -6.0], [40.0, 0.0], [10.0, 0.0], [-20.0, 0.0]]
+
+[[polygon]]
+soil = "sand"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, -6.0], [-20.0, -6.0]]
+
+[water]
+phreatic_level = -0.5
+
+[state]
+kind = "pop"
+
+[[state.point]]
+x = -10.0
+y = -3.0
+value = 15.0
+
+[[load]]
+x_start = 21.0
+x_end = 30.0
+q = 13.0
+spread = 30.0
+consolidation = { clay = 30.0 }
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "bishop"
+
+[circle]
+xc = 10.0
+yc = 9.0
+r = 14.0

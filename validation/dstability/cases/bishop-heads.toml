@@ -1,0 +1,55 @@
+# bishop-heads: comparison with D-Stability.
+# Bishop on one circle: a head of +3 m in the sand, which reaches 3 m into the clay (two reference lines).
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "fill"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 2.0, phi = 30.0 }
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "mohr_coulomb", c = 3.0, phi = 22.0 }
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[polygon]]
+soil = "fill"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "clay"
+points = [[-20.0, -6.0], [40.0, -6.0], [40.0, 0.0], [10.0, 0.0], [-20.0, 0.0]]
+
+[[polygon]]
+soil = "sand"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, -6.0], [-20.0, -6.0]]
+
+[water]
+phreatic_level = -0.5
+
+[[water.reference_line]]
+line = [[-20.0, -3.0], [40.0, -3.0]]
+head = [[-20.0, -0.5], [40.0, -0.5]]
+
+[[water.reference_line]]
+line = [[-20.0, -6.0], [40.0, -6.0]]
+head = [[-20.0, 3.0], [40.0, 3.0]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "bishop"
+
+[circle]
+xc = 10.0
+yc = 9.0
+r = 14.0

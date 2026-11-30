@@ -5,10 +5,9 @@
 //! a factor of safety per stage: of the critical slip plane of the first
 //! run, or of a new search when `monte_carlo.search` is on.
 
-use crate::input::StateSpec;
 use crate::{output, Answer, Case, CliError};
 use slipplane2d::{
-    bishop, in_parallel, spencer, statistics, uplift_van, Error, Geometry, Realised, SlipPlane, StageData, State, StatePoint,
+    bishop, in_parallel, spencer, statistics, uplift_van, Error, Geometry, Realised, SlipPlane, StageData,
     Statistics,
 };
 use std::fmt::Write as _;
@@ -46,16 +45,9 @@ pub fn realise(stages: &[Case], realised: &Realised) -> Result<Vec<Case>, Error>
         let geometry = Geometry::new(realised.soils.clone(), stage.geometry.polygons().to_vec())?;
         let state = match &stage.state_spec {
             None => stage.state.clone(),
-            Some(StateSpec { kind, points, lines }) => {
-                let scaled: Vec<StatePoint> = points
-                    .iter()
-                    .map(|p| {
-                        let factor = geometry.polygon_at(p.x, p.y).map_or(1.0, |ip| realised.pop[geometry.polygons()[ip].soil]);
-                        StatePoint { value: p.value * factor, ..*p }
-                    })
-                    .collect();
-                Some(State::new(&geometry, *kind, &scaled, lines.clone())?)
-            }
+            Some(spec) => Some(
+                spec.build(&geometry, |p| geometry.polygon_at(p.x, p.y).map_or(1.0, |ip| realised.pop[geometry.polygons()[ip].soil]))?,
+            ),
         };
         let data = StageData { geometry: geometry.clone(), water: stage.water.clone(), loads: stage.loads.clone(), state: state.clone() };
         out.push(Case { geometry, state, history: history.clone(), ..stage.clone() });

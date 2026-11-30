@@ -37,6 +37,20 @@ def test_a_dict_gives_the_same_as_the_file():
     assert sp.check(EMBANKMENT) == ["stage 1"]
 
 
+def test_the_state_options_of_a_d_stability_file():
+    # the tutorial of D-Stability as a case: state lines with a jump that hold
+    # beyond the lines, and a yield stress at a state point (D-Stability: 1.2851)
+    case = as_dict(REPO / "validation" / "dstability" / "public" / "Tutorial_v2024_1" / "daily-conditions--bishop-single.toml")
+    state = case["state"]
+    assert state["extend"] and "value_below" in state["line"][0]
+    assert any(p.get("at_point") for p in state["point"])
+    assert sp.run(case).fs == pytest.approx(1.2851, abs=1e-3)
+    # without `at_point` the yield stress holds in the whole polygon
+    for p in state["point"]:
+        p.pop("at_point", None)
+    assert sp.run(case).fs == pytest.approx(1.270, abs=2e-3)
+
+
 def test_slices_are_arrays():
     res = sp.run(EMBANKMENT)
     s = res.slices

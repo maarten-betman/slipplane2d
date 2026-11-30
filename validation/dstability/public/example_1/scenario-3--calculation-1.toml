@@ -1,0 +1,44 @@
+# example_1.stix, scenario 'Scenario 3', calculation 'Calculation 1', as a case of slipplane2d.
+# Written by validation/dstability/compare.py from the file as saved by D-Stability 2023.00+ca71a792f.
+# D-Stability: factor of safety 1.5415 in the last stage.
+
+[[soil]]
+name = "H_Aa_ht_new"
+gamma_unsat = 19.3
+gamma_sat = 19.3
+strength = { model = "shansep", s = 0.26, m = 0.9 }
+strength_above = { model = "mohr_coulomb", c = 7.0, phi = 30.0, psi = 0.0 }
+
+[[polygon]]
+soil = "H_Aa_ht_new"
+points = [[70.0, 0.0], [20.0, 0.0], [20.0, 10.0], [30.0, 10.0], [50.0, 10.0], [70.0, 10.0]]
+
+[[polygon]]
+soil = "H_Aa_ht_new"
+points = [[30.0, 10.0], [36.41, 16.75], [43.06, 16.75], [50.0, 10.0]]
+
+[water]
+phreatic = [[19.89, 8.61], [70.0, 8.61]]
+
+[state]
+kind = "pop"
+extend = true
+
+[[state.line]]
+line = [[20.0, 0.0], [70.0, 0.0]]
+value = [[20.0, 20.0], [35.0, 20.0], [70.0, 20.0]]
+value_below = [[20.0, 30.0], [35.0, 30.0], [70.0, 30.0]]
+
+[[state.point]]
+x = 45.0
+y = 4.0
+value = 10.0
+
+[settings]
+method = "bishop"
+max_slice_width = 0.05
+
+[circle]
+xc = 48.45
+yc = 19.51
+r = 10.715
