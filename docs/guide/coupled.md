@@ -122,25 +122,7 @@ The keys are those of a [plain case](case-file.md#loads-consolidation-and-forbid
 
 ### Monte Carlo
 
-```
-slipplane coupled-mc <settlement.toml> <coupling.toml> [-o out] [--no-files]
-```
-
-One realisation drives both models. The settlement parameters vary as the settlement case says (`variation = { kv, kh, b, c, pop }` in its soils), the strength parameters as the coupling file says:
-
-```toml
-[[soil]]
-name = "clay"
-strength = { model = "shansep", s = 0.25, m = 0.80 }
-variation = { s = 0.15 }      # c, phi, s, m, su; also in [fill]
-
-[monte_carlo]
-realisations = 200   # default 1000
-seed = 1
-search = false       # true: a search in every realisation
-```
-
-`pop` is not a key here: the POP varies in the settlement case. `realisations` and `seed` of the coupling file hold for both models; those of the settlement case are not used. The command prints one line per stage with the factor of safety of the mean run, P5, P50, P95, the mean and the share below 1, and writes `montecarlo.csv` and `realisations.csv`. Every realisation runs the settlement model once, so count on a second per realisation and per core for a case like the example. See [Monte Carlo](../theory/montecarlo.md).
+A joint Monte Carlo run, in which one realisation drives both models, is on the page [Monte Carlo](monte-carlo.md#coupled-with-isotache1d).
 
 ### In the settlement case
 
@@ -166,6 +148,6 @@ search = false       # true: a search in every realisation
 | `max_settlement_m`, `x_max_settlement` | largest settlement of the original surface and where |
 | `stress_difference_kPa`, `x_stress`, `y_stress` | largest difference in total vertical stress, stability minus settlement, at the cells of the settlement run, and where |
 
-Per stage there is a directory `stage_<n>` with the [files of a plain run](case-file.md#output-files), so `python3 scripts/plot.py out/stage_3` draws that stage, and `strength_routes.csv`: per slice of the critical circle the strength with both choices of `su_stress`. A stage without a slip circle has the files of its cross-section only.
+Per stage there is a directory `stage_<n>` with the [files of a plain run](cli.md#output-files), so `python3 scripts/plot.py out/stage_3` draws that stage, and `strength_routes.csv`: per slice of the critical circle the strength with both choices of `su_stress`. A stage without a slip circle has the files of its cross-section only.
 
 `scripts/plot_stages.py out` draws the factor of safety against time and the stage with the lowest value.

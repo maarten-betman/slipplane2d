@@ -60,6 +60,11 @@ A slip plane may touch the base of the model.
 
 ## Slices
 
+![Slices above the critical circle of the example and the forces on one slice](../assets/figures/theory_slices.png)
+
+The figure shows the 42 slices above the critical circle of the example.
+
+
 Slice boundaries are placed at:
 
 - every vertex of the geometry, of the phreatic line, of the reference lines and their head lines, and of a polyline slip plane;

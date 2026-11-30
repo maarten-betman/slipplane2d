@@ -23,6 +23,9 @@ For a drained slice the strength depends on \( F \) through the normal stress:
 
 \( F \) is found by repeating the first formula, starting from 1, until two values differ less than 1e-8. A circle that needs more than 200 steps has no result.
 
+
+![Slices above the critical circle of the example and the forces on one slice](../assets/figures/theory_slices.png)
+
 ## Driving moment and direction
 
 \[
@@ -66,6 +69,11 @@ A search computes every combination of a centre on a rectangular grid and a hori
 
 With the moving grid on, the grid is extended by one step on every side where the lowest value lies on its edge, and this is repeated until it does not. A range with fewer than three values does not move. The result says when the lowest value still lies on an edge, so a search that ended on a bound is visible.
 
+
+![Lowest factor of safety per centre of the grid of the example](../assets/figures/bishop_overview.png)
+
+The figure shows the lowest factor of safety of every centre of the grid of the example, over its 15 tangent lines. The lowest value, 1.287, lies inside the grid.
+
 !!! warning
     The moving grid stops at the first minimum that is not on an edge of the circles tried so far. That need not be the lowest of the whole area. Start with a grid that covers the area where the critical circle is expected, and use the moving grid as a safeguard.
 
@@ -88,3 +96,10 @@ The safety overview lists every circle that was tried with its factor of safety,
 Sources and what was and was not opened are in [`benchmarks/README.md`](https://github.com/maarten-betman/slipplane2d/blob/main/benchmarks/README.md).
 
 With the default slice width of 0.5 m the factor of safety of the drained circle differs 0.03 % from the value with 0.05 m slices. A grid of 93 025 circles on ACADS 1(a) takes under a second on a machine with several cores.
+
+## References
+
+- Bishop, A.W. (1955). The use of the slip circle in the stability analysis of slopes. *Géotechnique* 5(1), 7-17. Not opened; the formulation is that of the D-Stability manual.
+- Deltares (2023). D-Stability user manual, version 2024.01.
+- Giam, P.S.K. and Donald, I.B. (1989). Example problems for testing soil slope stability programs. Civil Engineering Research Report 8/1989, Monash University. Not opened; the problems are taken from the verification manuals of Slide and SLOPE/W.
+- Taylor, D.W. (1937). Stability of earth slopes. *Journal of the Boston Society of Civil Engineers* 24(3). Not opened; the stability numbers are computed by `reference.py`.

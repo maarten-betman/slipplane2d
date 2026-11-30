@@ -40,6 +40,12 @@ A pore pressure field is given together with the soils it covers. Inside those s
 
 The phreatic line still decides the unit weight of the soil and the free water, also inside the soils of the field.
 
+## Example
+
+![Stresses at the slice bases along the critical slip plane of the uplift example](../assets/figures/theory_stresses.png)
+
+The figure shows the total vertical stress, the pore pressure and their difference at the slice bases of the uplift example (`examples/uplift.toml`). The sand below the clay has a reference line with a head above the ground level of the polder. Where the slip plane runs along the base of the clay the pore pressure nearly equals the total stress: 1.4 kPa of effective stress is left.
+
 ## Free water
 
 Where the phreatic line is above the surface, the water presses on the surface with \( \gamma_w \) times its depth, normal to the surface. Per slice this gives:
@@ -58,3 +64,7 @@ Water against a vertical step in the surface (a quay wall under water) gives a h
 ### Check: Archimedes
 
 The water pressure all around a body adds up to the weight of the water it displaces, and has no horizontal resultant. For the sliding body that is the free water on top plus the pore pressure on the base. The tests compute both sums from the slices and compare them with \( \gamma_w \) times the area of the body below the phreatic line, for a slope with the water above the crest, half way up and below the toe, and for a quay wall with a circle under the wall and one that comes out through its face. Vertical and horizontal sums agree to 1e-9 of the buoyancy.
+
+## References
+
+- Deltares (2023). D-Stability user manual, version 2024.01.

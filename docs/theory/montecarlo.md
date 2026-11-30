@@ -17,6 +17,11 @@ A soil has the same parameters everywhere in one realisation, and in every stage
 
 The POP varies where it is given: in state points of kind `pop`. A state point holds for its polygon, so its POP gets the factor of the soil of that polygon. In a case with stages the POP of the first stage varies and the later stages inherit it through the yield stress.
 
+
+![Distribution of the factor of safety of the example](../assets/figures/montecarlo_hist.png)
+
+The figure shows the 2000 realisations of the example, in which the strength ratio (coefficient of variation 0.15) and the POP (0.3) of the peat and the clay vary.
+
 ## Which slip plane
 
 By default every realisation is computed on the critical slip plane of the case with its mean values. That is fast (2000 realisations of the example in 0.3 s) and is how a probabilistic run is usually done.
@@ -45,6 +50,11 @@ The POP varies in the settlement case and not in the coupling, because the yield
 The settlement realisations are those `isotache1d` itself makes for the same seed: a test runs both and finds the same percentiles of settlement, bit for bit. The strength draws use another stream of the same seed, so that they are independent of the settlement draws.
 
 Every realisation runs the settlement model once: about a second for the example, which makes 200 realisations take about 80 s on four cores.
+
+
+![P5 to P95 of the factor of safety against time, joint Monte Carlo of the coupled example](../assets/figures/coupled_mc.png)
+
+The band is widest just after a lift, when the strength rests on the yield stress and the pore pressure of the settlement run.
 
 ## Checks
 

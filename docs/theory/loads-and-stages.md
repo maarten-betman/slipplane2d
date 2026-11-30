@@ -28,6 +28,9 @@ w = \max(2 d \tan\delta,\ 0.01\ \text{m}), \qquad
 \quad \text{for } |a| \le w/2 \text{ and } d \ge 0, \text{ else } 0
 \]
 
+
+![Spread of a uniform load and of a line load with depth](../assets/figures/loads_spread.png)
+
 The stress is added to the total vertical stress at the middle of every slice base. The whole load arrives at every depth; the spread zone is not cut off at the surface of a slope.
 
 **Where the soil has not consolidated under it, part of that stress is pore pressure**: \( (1 - U)\,\sigma_{load} \) below the phreatic line, with \( U \) the degree of consolidation of the soil at that point for this load. A soil that is not named has \( U \) = 100 %.
@@ -76,6 +79,8 @@ The state itself is not copied to the next stage: it belongs to the stage that g
 | lift 2 consolidated | 1.165 |
 | traffic, 13 kPa, not consolidated | 1.004 |
 
+![Factor of safety of the stages of the staged example](../assets/figures/stages_fs.png)
+
 ![The last stage of the example: traffic load on the embankment](../assets/figures/stages.png)
 
 ## Constraints
@@ -100,3 +105,7 @@ A constraint that is not given changes nothing.
 | Yield stress left by a load of 30 kPa, by a load consolidated for 40 %, by a POP of 20 kPa | \( \sigma' + 30 \), \( \sigma' + 12 \), \( \sigma' + 20 \), and \( s_u \) from it | exact |
 | Forbidden line, zones, angle between bases, thrust line | the geometry of the slip plane | accepted on one side of the limit, rejected on the other |
 | A coupled stage against a plain stage on the same geometry, with a degree of consolidation and a state point per piece of soil set to the values of the settlement run | each other (tier 5 of the requirements) | 1.1915 against 1.1903 half-way consolidation, 1.3468 against 1.3464 at the end; accepted 3 % |
+
+## References
+
+- Deltares (2023). D-Stability user manual, version 2024.01.

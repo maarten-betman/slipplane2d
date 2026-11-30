@@ -2,6 +2,11 @@
 
 How far the model can be trusted, in five tiers of decreasing strictness. The first three check that the equations are solved correctly: against closed forms, against published benchmark problems, and against D-Stability. The last two check whether the equations describe a real slope. Per case this page gives the source, what was compared, the result, and whether the run was blind or calibrated. Every number is held by a test; `benchmarks/README.md` in the repository has the same tables with the name of each test, and the table of what was not reproduced.
 
+
+![Factor of safety against its reference for every case with a published value](../assets/figures/validation_overview.png)
+
+The figure shows every case that has a published or computed reference value: the difference between the factor of safety found here and that reference. It is drawn by `docs/scripts/figures.py`, which runs the cases.
+
 ## Tier 1: closed forms and hand calculations
 
 Automated tests; a change that breaks one is wrong.

@@ -10,6 +10,9 @@ The two circles touch the same horizontal line, the tangent line. From left to r
 
 The body is cut in three by a vertical through each centre. These two verticals are the bars. The part that drives the slide is the active part, the other the passive part: for a slide to the left the right circle is active.
 
+
+![The slip plane of Uplift-Van on the uplift example, with its parts, the two bars and the forces on them](../assets/figures/uplift_scheme.png)
+
 ## Equilibrium
 
 Each circular part is in moment equilibrium about its own centre, as in [Bishop](bishop.md), with one force more: the horizontal force on its bar. The middle part is in horizontal equilibrium. With

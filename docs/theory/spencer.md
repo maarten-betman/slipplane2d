@@ -54,6 +54,11 @@ When the effective normal force on the base of a drained slice comes out negativ
 
 The thrust line is where the horizontal interslice force (effective force and water together) acts on every boundary between two slices. It follows from the moments on each slice, from left to right. Inside the body it should lie between the slip plane and the surface, usually in the lower half. Where the interslice force passes through zero the line runs away from the body; the plot script draws only the part inside it, and `run` prints at how many boundaries it lies outside.
 
+
+![Fredlund and Krahn, case 1: slip circle, thrust line and the interslice force along the body](../assets/figures/spencer_forces.png)
+
+The figure shows the thrust line and the horizontal interslice force of the homogeneous slope of Fredlund and Krahn (1977), in the units of the paper. The force is zero at both ends, as the first condition asks. Near the crest it is a small pull; the thrust line is not drawn there.
+
 ## Search
 
 A slip plane in a search has a fixed number of points. Each point moves on its own line, from `from` to `to`, as in D-Stability (manual section 8.1.3). The first and the last point lie on the surface, at an x between the x of `from` and of `to`; the points in between lie on their line. A slip plane whose x does not increase from point to point, or that comes above the surface on its way, has no result.
@@ -89,4 +94,6 @@ Sources and what was and was not opened: [`benchmarks/README.md`](https://github
 ## References
 
 - Spencer, E. (1967). A method of analysis of the stability of embankments assuming parallel inter-slice forces. Géotechnique 17(1), 11-26. Not opened; the equations here are derived from the three equilibrium conditions and the assumption named above.
+- Fredlund, D.G. and Krahn, J. (1977). Comparison of slope stability methods of analysis. *Canadian Geotechnical Journal* 14(3), 429-439. Not opened; geometry and values as restated in the Slide2 verification manual.
+- Giam, P.S.K. and Donald, I.B. (1989). Example problems for testing soil slope stability programs. Civil Engineering Research Report 8/1989, Monash University. Not opened; the problems are taken from the verification manuals of Slide and SLOPE/W.
 - Storn, R. and Price, K. (1997). Differential evolution: a simple and efficient heuristic for global optimization over continuous spaces. Journal of Global Optimization 11, 341-359. Not opened; the scheme used is the common "rand/1/bin".

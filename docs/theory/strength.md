@@ -37,6 +37,11 @@ s_u = S\,\sigma'_v \left(\frac{\sigma'_y}{\sigma'_v}\right)^m
 
 and zero when \( \sigma'_v \) is zero or less. \( \sigma'_y \) is the yield stress, see below.
 
+
+![SHANSEP: undrained shear strength against effective vertical stress for a POP, an OCR and on unloading](../assets/figures/theory_strength.png)
+
+Left: the strength of a normally consolidated soil is a straight line; a POP adds most at low stress, an OCR is a constant factor. Right: a soil unloaded from a yield stress of 80 kPa keeps its strength with \( m = 1 \) and loses part of it with a lower \( m \); loaded past the yield stress it is normally consolidated again.
+
 ## Su table (undrained)
 
 The table holds points of effective vertical stress and \( s_u \). Between points it is linear, beyond the last point it is constant, and a table without a point at zero stress is extended to the origin.
@@ -84,3 +89,9 @@ A field on verticals (see [Water](water.md)) can supply the yield stress or \( s
 - An **su field** replaces the undrained model in its soils. Where such a soil is drained (Mohr-Coulomb above the phreatic line) the field is not used.
 
 A point in a covered soil that the field does not reach gives an error.
+
+## References
+
+- Davis, E.H. (1968). Theories of plasticity and the failure of soil masses. In *Soil Mechanics: Selected Topics* (ed. I.K. Lee), Butterworths. Not opened; the formula is equation 6.1 of the D-Stability manual.
+- Deltares (2023). D-Stability user manual, version 2024.01.
+- Ladd, C.C. and Foott, R. (1974). New design procedure for stability of soft clays. *Journal of the Geotechnical Engineering Division*, ASCE, 100(7), 763-786. Not opened; the SHANSEP formula is that of the D-Stability manual.

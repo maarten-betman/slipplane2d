@@ -4,6 +4,11 @@ A coupled run takes the state of an [isotache1d](https://github.com/maarten-betm
 
 The coupling goes one way. The settlement run does not know about the stability calculation.
 
+
+![Factor of safety against time of the coupled example and its lowest stage](../assets/figures/coupled.png)
+
+The figure shows the coupled example: an embankment in three lifts, with the factor of safety lowest when a lift is complete.
+
 ## What passes from one model to the other
 
 isotache1d solves a row of verticals. Per vertical and time it gives, for every cell: the original depth and the depth now, the strain, the initial pore pressure, the excess pore pressure, the effective vertical stress and the yield stress. Per vertical it also gives the load on the surface. From this a stage of the stability model is built:
@@ -102,7 +107,7 @@ A coupled run has a stage at:
 - the end of every ramp. All of the load is in place and nothing has drained since. This state is a time step of the settlement run itself, not interpolated;
 - one time step after every load that is placed at once. The state is that of the first time step with the load (`dt0` of the settlement case), so close to undrained but not fully: near a drained boundary and around drains some pore pressure is gone already.
 
-The factor of safety is lowest at the second and third kind and rises in between, while the soil consolidates.
+The factor of safety is lowest at the second and third kind and rises in between, while the soil consolidates. That is the pattern of staged construction on soft soil (Ladd, 1991).
 
 ## Loads and lines that are not in the settlement case
 
@@ -133,3 +138,7 @@ Any of the three methods can search a coupled stage. The factor of safety "with 
 - **No excavation.** A load that takes away more than was placed is refused.
 
 See also [limitations](../guide/limitations.md).
+
+## References
+
+- Ladd, C.C. (1991). Stability evaluation during staged construction. *Journal of Geotechnical Engineering*, ASCE, 117(4), 540-615. Not opened; cited for the pattern of the factor of safety in time.
