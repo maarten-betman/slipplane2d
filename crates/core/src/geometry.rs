@@ -198,6 +198,8 @@ pub struct Geometry {
     polygons: Vec<Polygon>,
     /// x-range per polygon, to skip polygons quickly
     x_ranges: Vec<(f64, f64)>,
+    /// highest point per polygon, for the same
+    y_tops: Vec<f64>,
     /// top of the soil, x not decreasing (a vertical step repeats an x)
     surface: Vec<Point>,
     /// underside of the soil, as `surface`
@@ -460,7 +462,8 @@ impl Geometry {
             .iter()
             .map(|poly| poly.points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |r, p| (r.0.min(p.x), r.1.max(p.x))))
             .collect();
-        Ok(Geometry { soils, polygons, x_ranges, surface, base, vertex_xs })
+        let y_tops = polygons.iter().map(|poly| poly.points.iter().fold(f64::NEG_INFINITY, |t, p| t.max(p.y))).collect();
+        Ok(Geometry { soils, polygons, x_ranges, y_tops, surface, base, vertex_xs })
     }
 
     /// Geometry from a surface and layers from top to bottom, each with the
@@ -590,6 +593,11 @@ impl Geometry {
 
     pub(crate) fn x_range_of(&self, polygon: usize) -> (f64, f64) {
         self.x_ranges[polygon]
+    }
+
+    /// Elevation of the highest point of a polygon.
+    pub(crate) fn y_top_of(&self, polygon: usize) -> f64 {
+        self.y_tops[polygon]
     }
 
     /// The soils met by the vertical at `x`, from the top down. Empty

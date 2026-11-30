@@ -32,10 +32,16 @@ impl ReferenceLine {
 /// verticals next to it, then in x between them. Nothing is extrapolated:
 /// the point must lie between the first and the last vertical and, on both
 /// verticals, between the highest and the lowest value.
+///
+/// `clamped` changes the last rule: above the highest and below the lowest
+/// value of a vertical its end value then holds. It is for verticals that
+/// each cover the soil from top to bottom, but end at different
+/// elevations, as the settled verticals of a settlement calculation do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     xs: Vec<f64>,
     verticals: Vec<Vec<(f64, f64)>>,
+    clamped: bool,
 }
 
 impl Field {
@@ -57,16 +63,29 @@ impl Field {
                 format!("{name}: the elevation must decrease along the vertical at x = {x}")
             })?;
         }
-        Ok(Field { xs, verticals })
+        Ok(Field { xs, verticals, clamped: false })
+    }
+
+    /// Let the end values of a vertical hold above and below it. Between
+    /// the verticals nothing changes, and in x nothing is extrapolated.
+    pub fn clamped(mut self) -> Self {
+        self.clamped = true;
+        self
     }
 
     pub fn xs(&self) -> &[f64] {
         &self.xs
     }
 
-    fn on_vertical(v: &[(f64, f64)], y: f64) -> Option<f64> {
-        if !(y <= v[0].0 && y >= v[v.len() - 1].0) {
+    fn on_vertical(&self, v: &[(f64, f64)], y: f64) -> Option<f64> {
+        if y.is_nan() {
             return None;
+        }
+        if !(y <= v[0].0 && y >= v[v.len() - 1].0) {
+            if !self.clamped {
+                return None;
+            }
+            return Some(if y > v[0].0 { v[0].1 } else { v[v.len() - 1].1 });
         }
         // first point below y; the pair before it holds y
         let i = v.partition_point(|p| p.0 >= y);
@@ -88,14 +107,14 @@ impl Field {
         }
         let i = self.xs.partition_point(|&v| v <= x);
         if i >= n {
-            return Self::on_vertical(&self.verticals[n - 1], y);
+            return self.on_vertical(&self.verticals[n - 1], y);
         }
         let (xa, xb) = (self.xs[i - 1], self.xs[i]);
-        let a = Self::on_vertical(&self.verticals[i - 1], y)?;
+        let a = self.on_vertical(&self.verticals[i - 1], y)?;
         if x == xa {
             return Some(a);
         }
-        let b = Self::on_vertical(&self.verticals[i], y)?;
+        let b = self.on_vertical(&self.verticals[i], y)?;
         Some(a + (b - a) * (x - xa) / (xb - xa))
     }
 }

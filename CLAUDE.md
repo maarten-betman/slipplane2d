@@ -10,10 +10,10 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP5 are done: geometry, slices, water, strength, Bishop
-with the grid search, the case file and the command line program. WP6
-(the state that isotache1d hands over) is done in the isotache1d
-repository. See
+**Status:** WP0 to WP7 are done: geometry, slices, water, strength, Bishop
+with the grid search, the case file and the command line program, and the
+coupled run on an isotache1d settlement case. WP6 (the state that
+isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
 ## Commands
@@ -22,9 +22,12 @@ repository. See
 cargo test --release                              # must pass before and after every change
 cargo run --release -- run examples/embankment.toml   # example case: result on screen + CSV files in out/
 cargo run --release -- check <case.toml>          # validate a case file without computing
+cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml   # coupled run
+cargo run --release -- coupled <settlement.toml> <coupling.toml> --check   # validate both files
 cargo clippy --workspace --all-targets -- -D warnings
 
 python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
+python3 scripts/plot_stages.py out [figure.png]   # draw the files of a coupled run
 python3 validation/bishop-reference/reference.py  # rewrite reference.csv (pure Python, under 10 s)
 ```
 
@@ -53,24 +56,48 @@ Cargo workspace, as isotache1d.
     model against its formula (`strength.rs`), Bishop against closed
     forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
+- `crates/couple` (`slipplane-couple`): a stage of the stability model
+  from a state of an isotache1d run; depends on `core` and on the
+  `isotache1d` crate (a git dependency on a commit, see `PLAN.md`)
+  - `src/lib.rs`      `Coupling` (fill, strengths, options) and its
+    checks, `Coupling::verticals`, `build_stage` (settled geometry, unit
+    weights, pore pressure field, `su` and yield stress fields, the
+    stress check), `coupled_run` (the stages in time)
+  - `tests/coupling.rs` a wide load against the settlement run itself
+    (total stress, mass, pore pressure, `su`), unloading, the reference
+    time, the verticals, the pattern in time, one test per rule
 - `crates/cli` (`slipplane-cli`, binary `slipplane`): serde, toml and clap
   live here
   - `src/input.rs`    TOML schema, converted to core types (`Case`)
   - `src/output.rs`   the summary on the screen and the CSV files
+  - `src/coupled.rs`  the coupling file, `CoupledCase` (reads the
+    settlement case with the `isotache-cli` crate), the table of stages,
+    `stages.csv` and a directory per stage
   - `tests/cases.rs`  the example, the ACADS cases, the output files, one
     entry per rule of the case file, and `check` against `run`
+  - `tests/coupled.rs` the coupled example (its factors of safety), its
+    files, one entry per rule of the coupling file (`bad_couplings()`),
+    `--check` against a run
 - `examples/embankment.toml`: the example case, with every part of the
   case file commented; a CLI test holds its factor of safety (1.287)
+- `examples/coupled/`: `settlement.toml` (an isotache1d case: an
+  embankment in three lifts) and `coupling.toml`, with every key
+  commented; a CLI test holds its factors of safety
 - `scripts/plot.py`: draws the files of `slipplane run`;
-  `docs/assets/figures/embankment.png` is its figure of the example
+  `docs/assets/figures/embankment.png` is its figure of the example.
+  `scripts/plot_stages.py`: the factor of safety against time of a
+  coupled run and its lowest stage; `docs/assets/figures/coupled.png`
 - `.github/workflows/rust.yml`: tests and clippy on pull requests and on
   pushes to main
 - `docs/theory/geometry.md`: the rules of geometry and slices;
   `docs/theory/water.md`: pore pressure and free water;
   `docs/theory/strength.md`: strength models and yield stress;
   `docs/theory/bishop.md`: Bishop, the grid search and its checks;
+  `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/case-file.md`: the case file, the commands and the
-  output files; `docs/guide/limitations.md`: what the package does not do
+  output files; `docs/guide/coupled.md`: the coupled run, the coupling
+  file and its output; `docs/guide/limitations.md`: what the package
+  does not do
 
 - `validation/acads/`: ACADS problems 1(a) and 1(c) as case files, with
   `reference.csv` (published values, their source, the accepted range);
@@ -83,8 +110,6 @@ Cargo workspace, as isotache1d.
 
 Planned, not there yet:
 
-- `crates/couple`: builds stages from an isotache1d result; depends on
-  `core` and on the `isotache1d` crate
 - `crates/py`: PyO3 bindings
 - `validation/<id>/`: case files, reference values as CSV with their
   origin, `plot.py`
@@ -100,7 +125,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -141,7 +166,9 @@ and tested.
    between the verticals (`Field::value`). No extrapolation: outside the
    verticals, or above the highest or below the lowest point of either
    vertical, there is no value, and a pore pressure asked there in a soil
-   the field covers is an error.
+   the field covers is an error. A clamped field (`Field::clamped`, off
+   by default) holds the end value of a vertical above and below it; in
+   x it does not extrapolate either.
 6. **Total vertical stress at a point.** The weight of the soil column
    above it on the geometry of the stage: unsaturated unit weight above
    the phreatic line, saturated below, zero above the surface
@@ -160,12 +187,18 @@ and tested.
    factor of safety counts (D-Stability takes the largest body; do not
    go back to that, it misses the critical circle of a steep slope, see
    `taylor_stability_numbers`). Forbidden lines follow in WP10.
-8. **Coupled strength.** In a coupled run `su` comes from the effective
-   vertical stress and the yield stress of isotache1d
-   (`su = S * sig_eff * (sigma_y / sig_eff)^m`, with
-   `sigma_y = sigp0 * exp(eps_vp / (b - a))`), not from the slice weight,
-   unless the option for the slice weight is on. See
-   `docs/requirements.md`, section 4.4.
+8. **Coupled strength.** In a coupled run `su` of a soil with SHANSEP
+   comes from the effective vertical stress and the yield stress of the
+   cells of isotache1d (`su = S * sig_eff^(1-m) * sigma_y^m`, a field),
+   not from the slice weight, unless `su_stress` is `Slices`: then the
+   yield stress is the field and the stress that of the slices. The
+   yield stress is `CellState::sig_yield` of isotache1d (its
+   `settings.yield_stress`), times `(tau0 / tau_ref)^(c/(b-a))` when
+   `tau_ref` is given, and never below `sig_eff`. `S` and `m` are those
+   of the coupling, not `shansep` of the settlement case. Both fields are
+   constant from a cell to the boundary of its layer and clamped. Every
+   stage also gives the factor of safety of its critical circle with the
+   other choice.
 9. **Seeds and threads.** A seed gives the same slip plane and the same
    Monte Carlo result on any number of threads. All random numbers are
    drawn up front in a fixed order. The grid search has no random
@@ -204,6 +237,40 @@ and tested.
     A valid case without a result (`Rejected`, `NoSlipPlane`) is not a
     bad file.
 
+14. **Coupled stage.** Built from a `SectionState` of isotache1d
+    (`build_stage`); do not change these silently:
+    - The base of a vertical does not move; cell thickness is
+      `h0 * exp(-eps)` (natural) or `h0 * (1 - eps)` (linear), added
+      from the base up. The strains are used, not the depths (at an
+      output time the two are interpolated separately).
+    - Fill height is `load / gamma_unsat` of the fill of the coupling,
+      on the settled surface; below `TOL_GAP` there is no fill. Loads
+      with `fill` must have its unit weights. A negative total load is
+      refused.
+    - Unit weights of a piece with compression ratio `r = A0 / A`:
+      `gamma_unsat * r` and `gamma_sat * r - GAMMA_W * (r - 1)`. A layer
+      is cut into bands of at most `max_band` of original thickness (the
+      same number at every vertical), a band into pieces between
+      verticals, merged while their ratios differ at most `merge` from
+      that of the first panel of the piece. A piece ends where its band
+      has no thickness.
+    - Pore pressure of a cell: `GAMMA_W * max(0, level - y_now)` plus
+      `u_hydro - GAMMA_W * max(0, z0 - phreatic depth)` plus the excess
+      pore pressure. Points at the top (no excess) and the base (no
+      excess with a drained bottom) of each vertical; clamped. The field
+      covers all soils but the fill; the water table is the phreatic
+      line.
+    - Verticals (`Coupling::verticals`): the ends, every kink of the
+      surface, the layer bases and the loads, `FACE_OFFSET` = 1e-3 m
+      outside a vertical face of a load, and at most `max_spacing` apart.
+    - Stages (`coupled_run`): the times asked for, the end of every ramp
+      (`Moment::Before`, the state at the load step) and one time step
+      after every load placed at once (`Moment::After`), in order of
+      time. A stage whose search finds no circle has no result and is
+      not an error.
+    - The stress check compares `sig_eff + pore pressure` of every cell
+      with the weight of soil and water above it in the stage.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
@@ -216,7 +283,9 @@ and tested.
 - No `unwrap()`/`panic!` on user input. Core functions that take input
   return `Result<_, Error>`; a new input field gets a validation rule and a
   test, and a new field of the case file an entry in `bad_cases()` of
-  `crates/cli/tests/cases.rs` and a line in `docs/guide/case-file.md`.
+  `crates/cli/tests/cases.rs` and a line in `docs/guide/case-file.md`
+  (for the coupling file: `bad_couplings()` of
+  `crates/cli/tests/coupled.rs` and `docs/guide/coupled.md`).
 - An option that is off leaves results bit-for-bit unchanged.
 - Soil parameters in the examples and in tests are illustrative, not site
   data, unless a validation case names their source.

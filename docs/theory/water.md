@@ -34,6 +34,8 @@ A field holds values at points on verticals: per vertical a list of elevation an
 
 Nothing is extrapolated. The point must lie between the first and the last vertical, and on both verticals between the highest and the lowest point.
 
+A field can be made clamped (`Field::clamped`). Above the highest and below the lowest point of a vertical its end value then holds; in x nothing changes. This is for verticals that each run from the top to the base of the soil but end at different elevations, as the settled verticals of a [coupled run](coupling.md) do: between two of them the soil reaches higher than the lower one.
+
 A pore pressure field is given together with the soils it covers. Inside those soils it replaces the pressure from the phreatic line and the reference lines; elsewhere the lines are used. A point in a covered soil that the field does not reach gives an error. The field is the full pore pressure in kPa, not the excess over hydrostatic.
 
 The phreatic line still decides the unit weight of the soil and the free water, also inside the soils of the field.

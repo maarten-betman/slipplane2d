@@ -1,0 +1,16 @@
+[package]
+name = "slipplane-couple"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Slope stability on the result of an isotache1d settlement run"
+
+[lib]
+name = "slipplane_couple"
+
+[dependencies]
+slipplane2d = { path = "../core" }
+# The state for a coupled calculation (isotache1d WP13). A commit, not a
+# tag: a tag v* in isotache1d publishes to PyPI. See PLAN.md.
+isotache1d = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }

@@ -4,8 +4,8 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search works, from a case file and from Rust. There is no Python package yet.
-- Uplift-Van, Spencer, loads, stages, the coupling with isotache1d and Monte Carlo follow.
+- Bishop on circles with a grid search works, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case. There is no Python package yet.
+- Uplift-Van, Spencer, loads, stages and Monte Carlo follow.
 
 ## Case file
 
@@ -31,7 +31,7 @@ The package is under construction. This page lists what the parts that exist do 
 
 - There is no seepage calculation. Pore pressure comes from the lines and heads that are given, or from a field computed elsewhere.
 - Lines, heads and fields are not extrapolated. A line that is too short gives an error at the first point that needs it, not when the case is read.
-- A field needs both neighbouring verticals at the elevation of the point. Near a sloping boundary, where one vertical ends higher than the other, it has no value.
+- A field needs both neighbouring verticals at the elevation of the point. Near a sloping boundary, where one vertical ends higher than the other, it has no value, unless the field is clamped (as in a coupled run): then the end value of the shorter vertical is used there.
 - Water against a vertical step is included; water in a tension crack is not.
 
 ## Strength
@@ -42,6 +42,22 @@ The package is under construction. This page lists what the parts that exist do 
 - A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
+
+## Coupled run
+
+- The geometry moves only vertically. There is no lateral deformation, so a toe that moves outwards and the extra settlement that goes with it are not there. They matter most where the factor of safety is low.
+- The coupling goes one way: a factor of safety below 1 changes nothing in the settlement run.
+- The verticals of isotache1d are independent. There is no horizontal flow, so the pore pressure under a slope is a row of 1D results.
+- isotache1d spreads a load through the subsoil, the stability model weighs the column above a point. Under a narrow embankment the two total stresses differ; each stage reports by how much. With `su_stress = "settlement"` the undrained strength follows the spread stress, with `"slices"` the column.
+- Without `submergence = true` in the settlement case, fill that has settled below the water table keeps its full weight there and loses it here.
+- The stability model has the layers of the settlement case and the fill only. A sand layer below the base of the settlement model, or soil beside it, cannot be added, and a slip circle cannot go below that base.
+- All loads are drawn as one fill with one unit weight and one strength. A load that is not soil (a surcharge) is drawn as fill too. Fill that is dug away below what was placed is refused.
+- A design level for the top of the fill that is kept by adding fill is not supported: the fill has the height of the load.
+- Between two verticals boundaries are straight and values linear. A layer that ends between two verticals takes, in its last wedge, values that are interpolated with the cells of another layer.
+- The state at a time that is asked for is interpolated between two time steps of the settlement run. The states at the end of a ramp and after a load placed at once are not. "After" a load is one time step (`dt0`) later, not fully undrained.
+- One search grid for all stages, and Bishop only. A stage on level ground has no meaningful slip circle.
+- A coupled geometry has a few hundred polygons, and a search on it is some ten times slower per circle than on a plain case.
+- The yield stress is the one isotache1d reports, by its `settings.yield_stress`. `S` and `m` for another rate of loading than the reference time of the settlement case need `tau_ref`.
 
 ## Bishop and the search
 

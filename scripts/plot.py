@@ -27,13 +27,8 @@ def interp(points, x):
     return points[-1][1] if x >= points[-1][0] else points[0][1]
 
 
-def main(out_dir, target=None):
-    import matplotlib
-
-    if target:
-        matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
+def draw(fig, ax, out_dir, title=None):
+    """Draw the files of one run (or of one stage of a coupled run) on `ax`."""
     out = Path(out_dir)
     result = rows(out / "result.csv")[0]
     slices = rows(out / "slices.csv")
@@ -41,21 +36,21 @@ def main(out_dir, target=None):
     xc, yc, r = (float(result[k]) for k in ("xc", "yc", "r"))
     fs = float(result["factor_of_safety"])
 
-    fig, ax = plt.subplots(figsize=(11, 5.5))
-
-    # soils: one colour per soil, in order of appearance
+    # soils: one colour per soil, in order of appearance. A coupled run
+    # names the pieces of a soil "peat [0.1.2]"; they get the colour of the soil.
     polygons, soils = {}, []
     for row in rows(out / "polygons.csv"):
-        polygons.setdefault(row["polygon"], (row["soil"], []))[1].append((float(row["x"]), float(row["y"])))
-        if row["soil"] not in soils:
-            soils.append(row["soil"])
+        soil = row["soil"].split(" [")[0]
+        polygons.setdefault(row["polygon"], (soil, []))[1].append((float(row["x"]), float(row["y"])))
+        if soil not in soils:
+            soils.append(soil)
     colours = ["#b08d57", "#7a6a58", "#c9d3c0", "#ecd9a0", "#a9a9a9", "#c9b2a0", "#9fb4c7", "#d4c2d9"]
     seen = set()
     for soil, points in polygons.values():
         label = None if soil in seen else soil
         seen.add(soil)
         xs, ys = zip(*points)
-        ax.fill(xs, ys, facecolor=colours[soils.index(soil) % len(colours)], edgecolor="#555555", linewidth=0.6, label=label)
+        ax.fill(xs, ys, facecolor=colours[soils.index(soil) % len(colours)], edgecolor="#555555", linewidth=0.4, label=label)
 
     # water lines
     lines = {}
@@ -98,8 +93,19 @@ def main(out_dir, target=None):
     ax.set_aspect("equal")
     ax.set_xlabel("x [m]")
     ax.set_ylabel("elevation [m]")
-    ax.set_title(f"Bishop, factor of safety {fs:.2f}, sliding to the {result['direction']}")
+    ax.set_title(title or f"Bishop, factor of safety {fs:.2f}, sliding to the {result['direction']}")
     ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
+
+
+def main(out_dir, target=None):
+    import matplotlib
+
+    if target:
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(11, 5.5))
+    draw(fig, ax, out_dir)
     fig.tight_layout()
     if target:
         fig.savefig(target, dpi=150, bbox_inches="tight")

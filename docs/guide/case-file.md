@@ -16,6 +16,8 @@ From the repository the first two are `cargo run --release -- check ...` and `ca
 
 `check` and `run` refuse the same files, with the same message. A file that is accepted can still end without a result: a circle above the ground, or a search in which every circle is rejected. That is reported by `run` as `slip plane rejected` or `no slip plane`, with the reason.
 
+A coupled run on an isotache1d settlement case, `slipplane coupled`, has [its own page](coupled.md).
+
 ## The example
 
 ![The example case: embankment on peat and clay, critical circle and the centres of the search](../assets/figures/embankment.png)

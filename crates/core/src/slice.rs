@@ -278,7 +278,9 @@ pub fn slices_of_body(
         let (mut weight, mut moment) = (0.0, 0.0);
         for (ip, poly) in geometry.polygons().iter().enumerate() {
             let (lo, hi) = geometry.x_range_of(ip);
-            if hi <= xl || lo >= xr {
+            // beside the slice, or wholly below its base: no part of it
+            // is in the slice
+            if hi <= xl || lo >= xr || geometry.y_top_of(ip) <= yl.min(yr) {
                 continue;
             }
             // the part of the polygon inside the slice and above its base

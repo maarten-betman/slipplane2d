@@ -48,7 +48,7 @@ fn one() -> f64 {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "model", rename_all = "snake_case", deny_unknown_fields)]
-enum StrengthIn {
+pub(crate) enum StrengthIn {
     MohrCoulomb {
         c: f64,
         phi: f64,
@@ -172,7 +172,7 @@ fn default_slice_width() -> f64 {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SettingsIn {
+pub(crate) struct SettingsIn {
     #[serde(default)]
     method: MethodIn,
     #[serde(default = "default_slice_width")]
@@ -232,12 +232,38 @@ fn yes() -> bool {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SearchIn {
+pub(crate) struct SearchIn {
     xc: RangeIn,
     yc: RangeIn,
     tangent: RangeIn,
     #[serde(default = "yes")]
     move_grid: bool,
+}
+
+impl SettingsIn {
+    pub(crate) fn checked(self) -> Result<Settings, CliError> {
+        let MethodIn::Bishop = self.method;
+        let settings = Settings {
+            max_slice_width: self.max_slice_width,
+            direction: match self.direction {
+                DirectionIn::Left => Direction::Left,
+                DirectionIn::Right => Direction::Right,
+                DirectionIn::Both => Direction::Both,
+            },
+            min_depth: self.min_depth,
+            min_length: self.min_length,
+        };
+        settings.validate()?;
+        Ok(settings)
+    }
+}
+
+impl SearchIn {
+    pub(crate) fn checked(self) -> Result<BishopGrid, CliError> {
+        let grid = BishopGrid { xc: self.xc.into(), yc: self.yc.into(), tangent: self.tangent.into(), move_grid: self.move_grid };
+        grid.validate()?;
+        Ok(grid)
+    }
 }
 
 /// What a case asks for.
@@ -268,7 +294,7 @@ pub struct Outcome {
     pub search: Option<SearchResult>,
 }
 
-fn invalid(msg: String) -> CliError {
+pub(crate) fn invalid(msg: String) -> CliError {
     CliError::Model(Error::InvalidInput(msg))
 }
 
@@ -382,29 +408,14 @@ impl Case {
             }
         };
 
-        let MethodIn::Bishop = file.settings.method;
-        let settings = Settings {
-            max_slice_width: file.settings.max_slice_width,
-            direction: match file.settings.direction {
-                DirectionIn::Left => Direction::Left,
-                DirectionIn::Right => Direction::Right,
-                DirectionIn::Both => Direction::Both,
-            },
-            min_depth: file.settings.min_depth,
-            min_length: file.settings.min_length,
-        };
-        settings.validate()?;
+        let settings = file.settings.checked()?;
 
         let task = match (file.circle, file.search) {
             (Some(c), None) => {
                 SlipPlane::circle(c.xc, c.yc, c.r)?;
                 Task::Circle(Circle { xc: c.xc, yc: c.yc, r: c.r })
             }
-            (None, Some(s)) => {
-                let grid = BishopGrid { xc: s.xc.into(), yc: s.yc.into(), tangent: s.tangent.into(), move_grid: s.move_grid };
-                grid.validate()?;
-                Task::Search(grid)
-            }
+            (None, Some(s)) => Task::Search(s.checked()?),
             _ => return Err(invalid("give either [circle], one slip circle, or [search], a grid of circles".into())),
         };
         Ok(Case { geometry, water, state, settings, task })

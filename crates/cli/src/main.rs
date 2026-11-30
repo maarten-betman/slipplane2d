@@ -1,7 +1,7 @@
 //! `slipplane`: compute a stability case from a TOML file.
 
 use clap::{Parser, Subcommand};
-use slipplane_cli::{output, Case, CliError, Task};
+use slipplane_cli::{coupled, output, Case, CliError, CoupledCase, Task};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -30,6 +30,22 @@ enum Command {
         /// Case file (TOML)
         case: PathBuf,
     },
+    /// Slope stability on the states of an isotache1d settlement run
+    Coupled {
+        /// Settlement case file of isotache1d (TOML)
+        settlement: PathBuf,
+        /// Coupling file (TOML), see examples/coupled/coupling.toml
+        coupling: PathBuf,
+        /// Directory for the CSV files
+        #[arg(short, long, default_value = "out")]
+        out: PathBuf,
+        /// Print the result only, write no files
+        #[arg(long)]
+        no_files: bool,
+        /// Read and validate the two files without computing
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 fn execute(cli: Cli) -> Result<(), CliError> {
@@ -56,6 +72,28 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                 c.geometry.polygons().len(),
                 if c.water.is_some() { "with water" } else { "no water" }
             );
+        }
+        Command::Coupled { settlement, coupling, out, no_files, check } => {
+            let c = CoupledCase::load(&settlement, &coupling)?;
+            if check {
+                println!(
+                    "{} with {}: ok ({} layers, {} loads, {} verticals, {} times, a search of {} circles per stage)",
+                    settlement.display(),
+                    coupling.display(),
+                    c.section.layers.len(),
+                    c.section.loads.len(),
+                    c.xs.len(),
+                    c.times.len(),
+                    c.search.xc.n * c.search.yc.n * c.search.tangent.n
+                );
+                return Ok(());
+            }
+            let res = c.run()?;
+            print!("{}", coupled::summary(&c, &res));
+            if !no_files {
+                let written = coupled::write_all(&out, &c, &res)?;
+                println!("{} files written to {}", written.len(), out.display());
+            }
         }
     }
     Ok(())

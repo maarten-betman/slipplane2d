@@ -49,7 +49,7 @@ impl Strength {
         !matches!(self, Strength::MohrCoulomb { .. })
     }
 
-    pub(crate) fn validate(&self, soil: &str) -> Result<(), Error> {
+    pub fn validate(&self, soil: &str) -> Result<(), Error> {
         let finite_non_negative = |v: f64| v.is_finite() && v >= 0.0;
         match self {
             Strength::MohrCoulomb { c, phi, psi } => {

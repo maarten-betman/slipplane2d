@@ -21,7 +21,7 @@ fn direction(d: Direction) -> &'static str {
     }
 }
 
-fn model(m: Model) -> &'static str {
+pub(crate) fn model(m: Model) -> &'static str {
     match m {
         Model::MohrCoulomb => "mohr_coulomb",
         Model::Shansep => "shansep",
@@ -204,9 +204,27 @@ pub fn lines_csv(case: &Case) -> String {
     s
 }
 
+fn write_files(dir: &Path, files: Vec<(&str, String)>) -> Result<Vec<PathBuf>, CliError> {
+    std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
+    let mut written = Vec::new();
+    for (name, text) in files {
+        let path = dir.join(name);
+        std::fs::write(&path, text).map_err(|source| CliError::Io { path: path.clone(), source })?;
+        written.push(path);
+    }
+    Ok(written)
+}
+
+/// Write the files of the cross-section only, for a case without a result.
+pub fn write_section(dir: &Path, case: &Case) -> Result<Vec<PathBuf>, CliError> {
+    write_files(
+        dir,
+        vec![("polygons.csv", polygons_csv(case)), ("surface.csv", surface_csv(case)), ("lines.csv", lines_csv(case))],
+    )
+}
+
 /// Write all files into `dir` (created when needed); returns their paths.
 pub fn write_all(dir: &Path, case: &Case, outcome: &Outcome) -> Result<Vec<PathBuf>, CliError> {
-    std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
     let mut files = vec![
         ("result.csv", result_csv(outcome)),
         ("slices.csv", slices_csv(case, outcome)),
@@ -217,11 +235,5 @@ pub fn write_all(dir: &Path, case: &Case, outcome: &Outcome) -> Result<Vec<PathB
     if let Some(overview) = overview_csv(outcome) {
         files.push(("overview.csv", overview));
     }
-    let mut written = Vec::new();
-    for (name, text) in files {
-        let path = dir.join(name);
-        std::fs::write(&path, text).map_err(|source| CliError::Io { path: path.clone(), source })?;
-        written.push(path);
-    }
-    Ok(written)
+    write_files(dir, files)
 }

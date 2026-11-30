@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0 to WP5.
+Done: WP0 to WP7.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -71,8 +71,40 @@ Done: WP0 to WP5.
   - A tag `v*` in isotache1d publishes to PyPI. Until the owner tags,
     the coupling crate depends on a commit.
 
-Next: WP7 (coupling; open decisions 1 to 3 first), or WP8 to WP10, which
-do not depend on it.
+- WP7: `crates/couple` (`slipplane-couple`) builds a stage from a state
+  of an isotache1d run (`build_stage`) and runs the search over time
+  (`coupled_run`); `slipplane coupled <settlement.toml> <coupling.toml>`
+  with `--check`, `stages.csv` and a directory per stage;
+  `examples/coupled/`, `scripts/plot_stages.py`. C1 to C4, C6 to C17, T2
+  and T3. Decisions 1 to 3: the owner said "then WP7" after the
+  recommendations were put to him, so they are in use: `su` from the
+  stress of the settlement run by default and from the slices as an
+  option (both reported), fill height `q / gamma_unsat`, reference time
+  of `S` and `m` equal to `tau0` unless `tau_ref` is given.
+  What differs from the requirements:
+  - C5 (a design profile for the top of the fill, as a check) is not
+    built.
+  - C12: the yield stress is the one isotache1d reports (see WP6 above),
+    not always `sigp0 * exp(eps_vp / (b - a))`.
+  - T3: "just after a load step" is one time step later, and only for a
+    load placed at once. A ramp has its stage at its end.
+  - The pore pressure of a cell has the static pressure at the elevation
+    it has now, not its initial pore pressure (C9 said "initial plus
+    excess"): a cell that settled has more water above it. With
+    `submergence = true` the two models then agree under a wide load
+    (C8). See `docs/theory/coupling.md`.
+  - The unit weight is one value per band of a layer (at most 1 m) and
+    per piece between verticals, not per cell (C6).
+  - `Field::clamped` was added to the core for the settled verticals.
+  - isotache1d is a git dependency on commit `113c05e`, which is on a
+    branch with an open pull request (isotache1d #55). **When that pull
+    request is merged, point `crates/couple/Cargo.toml` and
+    `crates/cli/Cargo.toml` to the merge commit or a tag**; a squash
+    merge can make `113c05e` unreachable and break the build.
+  - Tier 5 checks done: see `benchmarks/README.md`. Not done: the two
+    routes with state points and degrees of consolidation (needs WP10).
+
+Next: WP8 to WP10, independent of each other.
 
 Notes for later work packages:
 
@@ -89,15 +121,19 @@ Notes for later work packages:
   soil (manual 7.3.2.2). It is not built and not in the requirements;
   decide in WP12 whether the comparison needs it.
 - Speed (N10): 93 025 circles on ACADS 1(a) with 0.5 m slices take 0.75 s
-  on the build machine, without a spatial index. Measure again on a
-  section with many polygons (a coupled run) before adding one.
+  on the build machine (4 cores), without a spatial index. A coupled
+  stage has some 250 polygons; the example (2210 circles per stage, 10
+  stages) takes 9 s, of which 0.8 s is the settlement run: about 3000
+  circles per second. `Geometry::column` and the weight loop of the
+  slices go over all polygons; an index of polygons per strip of x would
+  help. Do it before Monte Carlo on coupled runs (WP13).
 - State points and lines: D-Stability lets a state line interpolate to
   zero at a layer with a state point; here they do not interact. Compare
   in WP12 on a case that has both.
-- `Field::value` needs both neighbouring verticals to reach the elevation
-  of the point. Settled verticals of isotache1d have different tops and
-  bases, so WP7 has to give the field points on the layer boundaries, or
-  the rule needs a second look there.
+- A level surface gives circles with a driving moment of rounding size
+  and a factor of safety of 1e3 and more instead of `NoDrivingMoment`
+  (seen in a coupled stage with level fill). Harmless, but a relative
+  threshold would be cleaner.
 - The documentation site (Zensical, as isotache1d) is not set up; the
   pages in `docs/` are plain Markdown until then.
 
@@ -108,9 +144,9 @@ answer is given, the recommendation stands.
 
 | # | Decision | Recommendation | Needed before |
 | --- | --- | --- | --- |
-| 1 | Effective stress for SHANSEP in a coupled run: from isotache1d (C13) or from the slice weight as D-Stability does (C14) | C13 as default, C14 as option, both reported | WP7 |
-| 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only | WP7 |
-| 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise | WP7 |
+| 1 | Effective stress for SHANSEP in a coupled run: from isotache1d (C13) or from the slice weight as D-Stability does (C14) | C13 as default, C14 as option, both reported (in use since WP7) | WP7 |
+| 2 | Top of the fill: settled surface plus `q / gamma_unsat` (C4), or a design level that is kept by adding fill (C5). The second needs a "maintain profile" load in isotache1d, which it does not have | C4 now, C5 as a check only (C4 in use since WP7; the check is not built) | WP7 |
+| 3 | Reference time of `S` and `m` (C15): which strain rate or reference time the strength parameters belong to | 1 day unless the case says otherwise (in use since WP7: `tau0` of the settlement case unless `tau_ref` is given) | WP7 |
 | 4 | Repository: this separate repository with a coupling crate, or crates inside isotache1d | Separate (this repository) | WP0 |
 | 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d`; availability on crates.io and PyPI is not checked yet | Core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
 | 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | Monte Carlo first, decide on FORM after WP13 | WP13 |

@@ -131,6 +131,31 @@ fn field_on_verticals() {
     assert_eq!((one.value(3.0, 0.5), one.value(3.1, 0.5)), (Some(6.0), None));
 }
 
+/// A clamped field holds its end values above and below a vertical. The
+/// verticals of a settled section end at different elevations: between
+/// them the soil reaches higher than the lower of the two.
+#[test]
+fn a_clamped_field_holds_its_end_values() {
+    let verticals = vec![vec![(10.0, 0.0), (0.0, 100.0)], vec![(8.0, 20.0), (2.0, 80.0)]];
+    let plain = Field::new("field", vec![0.0, 10.0], verticals.clone()).unwrap();
+    let f = Field::new("field", vec![0.0, 10.0], verticals).unwrap().clamped();
+    // where both verticals have a value nothing changes
+    for (x, y) in [(0.0, 10.0), (2.5, 5.0), (10.0, 2.0), (7.0, 8.0)] {
+        assert_eq!(f.value(x, y), plain.value(x, y));
+    }
+    // y = 9: 10 on the first vertical, the top value 20 on the second
+    assert_eq!(plain.value(5.0, 9.0), None);
+    assert!(close(f.value(5.0, 9.0).unwrap(), 15.0));
+    // y = 1: 90 and the lowest value 80
+    assert!(close(f.value(2.5, 1.0).unwrap(), 87.5));
+    assert_eq!(f.value(10.0, 30.0), Some(20.0));
+    assert_eq!(f.value(0.0, -5.0), Some(100.0));
+    // in x nothing is extrapolated
+    assert_eq!(f.value(-0.1, 5.0), None);
+    assert_eq!(f.value(10.1, 5.0), None);
+    assert_eq!(f.value(5.0, f64::NAN), None);
+}
+
 #[test]
 fn a_field_replaces_the_heads_inside_its_soils_only() {
     let g = two_layers();

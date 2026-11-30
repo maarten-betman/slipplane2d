@@ -36,6 +36,25 @@ The package is 0.002 below the lower of the two other Bishop results in both pro
 
 Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (weak seam) and the Talbingo dam are non-circular and wait for Spencer (work package 8); 3 and 4 (pore pressure, external load) follow with work package 10.
 
+## Coupled with isotache1d
+
+Checks of a coupled stage against the state of the settlement run it was built from (`crates/couple/tests/coupling.rs`). The first four use one clay layer of 6 m under a fill much wider than the model, so that every vertical is the same and the settlement run is one-dimensional.
+
+| Check | Reference | Result | Test |
+| --- | --- | --- | --- |
+| Total vertical stress of the two models at every cell, with submergence, during and after consolidation | isotache1d itself | within `gamma_w * band * (largest - smallest strain) / 4`: the unit weight is one value per band of 1 m | `wide_load_gives_the_total_stress_of_the_settlement_run` |
+| The same at the lowest cell | By hand: initial stress, load, relief by submergence, water above the cell | within 0.1 kPa | same |
+| Weight of a layer after settlement | Weight before, less the water that left | to 1e-9 (wide load) and 1e-6 (embankment) of the weight | same, `factor_of_safety_drops_at_a_lift_and_recovers` |
+| Pore pressure at the base of a slice | Static pressure at that elevation plus the excess pore pressure of the cells, interpolated by hand | to 1e-9 kPa | `pore_pressure_is_static_plus_excess_at_the_settled_elevation` |
+| `su` at the base of a slice | SHANSEP by hand on the effective stress and the yield stress of the cells | to 1e-6 | `su_field_is_shansep_on_the_stress_of_the_settlement_run` |
+| `su` with the effective stress of the settlement run against that of the slices | Each other | within `(1 - m)` times the difference in stress, plus 1 % | same, `unloading_leaves_the_clay_overconsolidated` |
+| Yield stress with a reference time of 100 days against 1 day | `(1/100)^(c/(b-a))` | to 1e-9 | `reference_time_of_the_strength_shifts_the_yield_stress` |
+| Factor of safety against time for an embankment in lifts | Lowest when a lift is complete, rising in between (the pattern of staged construction, Ladd 1991, not a number from it) | holds | `factor_of_safety_drops_at_a_lift_and_recovers`, `example_reproduces_its_regression_values` |
+
+Ladd (1991), "Stability evaluation during staged construction", Journal of Geotechnical Engineering 117(4), is quoted for the pattern only; **the paper was not opened** and no number of it is used.
+
+Not done yet from tier 5 of the validation plan: the same case by two routes with state points and degrees of consolidation (needs work package 10), Muar, and an isotache1d validation case with drains (work package 14).
+
 ## Not reproduced
 
 Nothing so far.

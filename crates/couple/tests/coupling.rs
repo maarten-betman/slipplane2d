@@ -1,0 +1,436 @@
+//! The coupling with isotache1d: settled geometry, unit weights, pore
+//! pressure and undrained shear strength of a stage against the state of
+//! the settlement run they come from, and the run over time.
+
+use isotache1d::examples::{example_section, EXAMPLE_DT0, EXAMPLE_DT_MAX, EXAMPLE_GROWTH};
+use isotache1d::{
+    Bottom, Consolidation, Material, Precon, Section, SectionLayer, SectionState, StrainType, StripLoad, YieldStress,
+};
+use slipplane2d::{
+    base_strength, slices, BaseStrength, BishopGrid, Direction, Model, Range, Settings, Slice, SlipPlane, Strength, GAMMA_W,
+};
+use slipplane_couple::*;
+
+const S: f64 = 0.3;
+const M: f64 = 0.8;
+const Q: f64 = 36.0;
+const H: f64 = 6.0;
+
+fn mc(c: f64, phi: f64) -> Strength {
+    Strength::MohrCoulomb { c, phi, psi: None }
+}
+
+fn fill() -> FillSoil {
+    FillSoil { name: "fill".into(), gamma_unsat: 18.0, gamma_sat: 20.0, strength: mc(0.0, 32.5), strength_above: None }
+}
+
+/// 6 m of clay with the water table at the surface, under 2 m of fill
+/// that is much wider than the model: every vertical is the same.
+fn wide_section(precon: Precon, c: f64) -> Section {
+    let clay = isotache1d::Soil {
+        name: "clay".into(),
+        gamma_unsat: 15.0,
+        gamma_sat: 15.0,
+        model: Material::abc(0.01, 0.1, c),
+        kv: Some(1e-4),
+        kh: Some(1e-4),
+        cv: None,
+        ch: None,
+        ck: None,
+        precon,
+        shansep: None,
+    };
+    Section {
+        surface: vec![(-60.0, 0.0), (60.0, 0.0)],
+        layers: vec![SectionLayer { soil: clay, base: vec![(-60.0, -H), (60.0, -H)], head_base: None }],
+        phreatic_level: 0.0,
+        strain: StrainType::Natural,
+        consolidation: Consolidation::Darcy,
+        bottom: Bottom::Drained,
+        drains: None,
+        loads: vec![StripLoad::uniform(0.0, -3000.0, 3000.0, Q).with_fill(18.0, 20.0)],
+        submergence: true,
+        ck_natural_strain: false,
+        yield_stress: YieldStress::MaxStress,
+        dz: 0.25,
+        tau0: 1.0,
+    }
+}
+
+fn wide_coupling() -> Coupling {
+    Coupling {
+        fill: fill(),
+        soils: vec![SoilStrength { name: "clay".into(), strength: Strength::Shansep { s: S, m: M }, strength_above: None }],
+        su_stress: SuStress::Settlement,
+        tau_ref: None,
+        max_spacing: 5.0,
+        x_min: Some(-20.0),
+        x_max: Some(20.0),
+        merge: DEFAULT_MERGE,
+        max_band: DEFAULT_MAX_BAND,
+    }
+}
+
+/// The states of the wide section at `times`.
+fn states(section: &Section, coupling: &Coupling, times: &[f64]) -> Vec<SectionState> {
+    let xs = coupling.verticals(section).unwrap();
+    let res = section.run(&xs, times, 1e-3, 1.1, 100.0).unwrap();
+    (0..times.len()).map(|it| res.state(section, it).unwrap()).collect()
+}
+
+/// Slices of a circle that passes through the clay, with their strength
+/// by both routes.
+fn clay_slices(model: &StageModel) -> Vec<(Slice, BaseStrength, BaseStrength)> {
+    let plane = SlipPlane::circle(0.0, 8.0, 12.5).unwrap();
+    let all = slices(&model.geometry, &plane, Some(&model.water), 0.5, &[]).unwrap();
+    let out: Vec<_> = all
+        .into_iter()
+        .filter(|s| model.geometry.soils()[s.soil].name.starts_with("clay"))
+        .map(|s| {
+            let a = base_strength(&model.geometry, Some(&model.water), Some(&model.state), &s).unwrap();
+            let b = base_strength(&model.geometry, Some(&model.water), Some(&model.other_state), &s).unwrap();
+            (s, a, b)
+        })
+        .collect();
+    assert!(out.len() > 20);
+    out
+}
+
+fn area(points: &[slipplane2d::Point]) -> f64 {
+    let n = points.len();
+    (0..n).map(|i| points[i].x * points[(i + 1) % n].y - points[(i + 1) % n].x * points[i].y).sum::<f64>().abs() / 2.0
+}
+
+/// Weight of the saturated soil of every polygon whose soil name starts
+/// with `name` [kN/m], and its area.
+fn saturated_weight(model: &StageModel, name: &str) -> (f64, f64) {
+    let (mut weight, mut total) = (0.0, 0.0);
+    for p in model.geometry.polygons() {
+        let soil = &model.geometry.soils()[p.soil];
+        if soil.name.starts_with(name) {
+            weight += area(&p.points) * soil.gamma_sat;
+            total += area(&p.points);
+        }
+    }
+    (weight, total)
+}
+
+/// Under a wide load with submergence the two models carry the same
+/// total stress (C8): the stability model weighs the settled soil and the
+/// water above a point, isotache1d adds the load and takes off the relief
+/// by submergence. The difference left is the unit weight, which is one
+/// value per band of a layer here and one per cell there: at most
+/// `gamma_w * band * (largest - smallest strain) / 4`, and nothing at the
+/// base of the layer.
+#[test]
+fn wide_load_gives_the_total_stress_of_the_settlement_run() {
+    let (section, coupling) = (wide_section(Precon::Ocr(1.0), 0.004), wide_coupling());
+    for state in states(&section, &coupling, &[20.0, 1e4]) {
+        let model = build_stage(&section, &state, &coupling).unwrap();
+        let cells = &state.verticals[0].cells;
+        let lin: Vec<f64> = cells.iter().map(|c| 1.0 - (-c.eps).exp()).collect();
+        let spread = lin.iter().cloned().fold(f64::MIN, f64::max) - lin.iter().cloned().fold(f64::MAX, f64::min);
+        let bound = GAMMA_W * DEFAULT_MAX_BAND * spread / 4.0 + 0.01;
+        let check = model.stress_check;
+        assert!(check.max_difference.abs() < bound, "t={}: {check:?}, bound {bound}", state.verticals[0].t);
+        assert!(check.settlement > 30.0);
+
+        // the lowest cell, by hand: initial stress, load, relief by
+        // submergence, and the water it now has more above it
+        let settlement = model.max_settlement.0;
+        let last = &cells[cells.len() - 1];
+        let relief = (18.0 - 20.0 + GAMMA_W) * settlement;
+        let hand = 15.0 * last.z0 + Q - relief + GAMMA_W * (last.depth - last.z0);
+        let y = -last.depth;
+        let phreatic = model.water.phreatic().clone();
+        let stability = model.geometry.total_vertical_stress(0.0, y, Some(&phreatic)).unwrap();
+        assert!((stability - hand).abs() < 0.1, "base: stability {stability}, by hand {hand}");
+
+        // geometry: the fill stands on the settled surface
+        assert!(settlement > 0.05 && settlement < 2.0);
+        assert!((model.geometry.surface_y(0.0).unwrap() - (Q / 18.0 - settlement)).abs() < 1e-9);
+        assert!((model.geometry.base_y(0.0).unwrap() + H).abs() < 1e-9);
+
+        // mass: the clay lost the weight of the water that left it
+        let (weight, now) = saturated_weight(&model, "clay");
+        let before = 40.0 * H;
+        assert!((now - (before - 40.0 * settlement)).abs() < 1e-5);
+        assert!((weight - (15.0 * before - GAMMA_W * (before - now))).abs() < 1e-9 * weight);
+    }
+}
+
+/// Pore pressure at the base of a slice: the static pressure at that
+/// elevation plus the excess pore pressure of the cells around it,
+/// interpolated by hand here.
+#[test]
+fn pore_pressure_is_static_plus_excess_at_the_settled_elevation() {
+    let (section, coupling) = (wide_section(Precon::Ocr(1.0), 0.004), wide_coupling());
+    let state = &states(&section, &coupling, &[20.0])[0];
+    let model = build_stage(&section, state, &coupling).unwrap();
+    let cells = &state.verticals[0].cells;
+    let mut largest: f64 = 0.0;
+    for (s, _, _) in clay_slices(&model) {
+        let y = s.base_mid;
+        let i = cells.partition_point(|c| -c.depth >= y);
+        if i == 0 || i >= cells.len() {
+            continue;
+        }
+        let (a, b) = (&cells[i - 1], &cells[i]);
+        let w = (-a.depth - y) / (b.depth - a.depth);
+        let excess = a.u + (b.u - a.u) * w;
+        largest = largest.max(excess);
+        assert!((s.u - (GAMMA_W * -y + excess)).abs() < 1e-9, "y={y}: u = {}", s.u);
+    }
+    // early in consolidation most of the load is still on the water (and
+    // the creep of this normally consolidated clay adds to it)
+    assert!(largest > 0.5 * Q && largest < 1.2 * Q, "largest excess {largest}");
+}
+
+/// The field is SHANSEP on the effective stress and the yield stress of
+/// the cells of the settlement run, worked out by hand here. The other
+/// route takes the effective stress from the slices; under a wide load the
+/// two agree as far as the total stress does (`su` goes with `s'^(1-m)` at
+/// a given yield stress).
+#[test]
+fn su_field_is_shansep_on_the_stress_of_the_settlement_run() {
+    let (section, coupling) = (wide_section(Precon::Ocr(1.0), 0.004), wide_coupling());
+    for state in states(&section, &coupling, &[20.0, 1e4]) {
+        let model = build_stage(&section, &state, &coupling).unwrap();
+        let bound = model.stress_check.max_difference.abs() + 0.05;
+        let cells = &state.verticals[0].cells;
+        let su = |i: usize| S * cells[i].sig_eff.powf(1.0 - M) * cells[i].sig_yield.max(cells[i].sig_eff).powf(M);
+        for (s, field, slice) in clay_slices(&model) {
+            assert_eq!((field.model, slice.model), (Model::SuField, Model::Shansep));
+            let i = cells.partition_point(|c| -c.depth >= s.base_mid);
+            if i > 0 && i < cells.len() {
+                let w = (-cells[i - 1].depth - s.base_mid) / (cells[i].depth - cells[i - 1].depth);
+                let hand = su(i - 1) + (su(i) - su(i - 1)) * w;
+                assert!((field.c - hand).abs() < 1e-6 * hand, "y={}: {} against {hand}", s.base_mid, field.c);
+            }
+            let stress = s.sigma_v - s.u;
+            let tolerance = (1.0 - M) * field.c * bound / stress + 0.01 * field.c;
+            assert!((field.c - slice.c).abs() < tolerance, "y={}: {} against {}", s.base_mid, field.c, slice.c);
+        }
+    }
+    // with su_stress = "slices" the two states change places
+    let state = &states(&section, &coupling, &[1e4])[0];
+    let swapped = build_stage(&section, state, &Coupling { su_stress: SuStress::Slices, ..coupling }).unwrap();
+    assert!(clay_slices(&swapped).iter().all(|(_, a, b)| a.model == Model::Shansep && b.model == Model::SuField));
+}
+
+/// After the fill is taken away the effective stress drops and the yield
+/// stress stays: the clay is overconsolidated without extra input (C17).
+#[test]
+fn unloading_leaves_the_clay_overconsolidated() {
+    let mut section = wide_section(Precon::Ocr(1.0), 0.004);
+    section.loads.push(StripLoad::uniform(2000.0, -3000.0, 3000.0, -Q).with_fill(18.0, 20.0));
+    let coupling = wide_coupling();
+    let state = &states(&section, &coupling, &[6000.0])[0];
+    let model = build_stage(&section, state, &coupling).unwrap();
+    // no fill left
+    assert!(model.geometry.soils().iter().zip(0..).all(|(s, i)| s.name != "fill" || model.geometry.polygons().iter().all(|p| p.soil != i)));
+    assert!(model.geometry.surface_y(0.0).unwrap() < -0.05);
+    let bound = model.stress_check.max_difference.abs() + 0.05;
+    for (s, field, slice) in clay_slices(&model) {
+        let stress = s.sigma_v - s.u;
+        let sigma_y = slice.sigma_y.unwrap();
+        if s.base_mid < -1.0 {
+            assert!(sigma_y > 1.3 * stress, "y={}: yield stress {sigma_y} at s' {stress}", s.base_mid);
+        }
+        assert!(field.c > S * stress);
+        let tolerance = (1.0 - M) * field.c * bound / stress + 0.01 * field.c;
+        assert!((field.c - slice.c).abs() < tolerance, "y={}: {} against {}", s.base_mid, field.c, slice.c);
+    }
+}
+
+/// `S` and `m` for a reference time of 100 days while the settlement case
+/// has 1 day: the yield stress moves to the isotache of 100 days, times
+/// `(1/100)^(c/(b-a))` (C15). At t = 0 the yield stress is `s'0 + POP`.
+#[test]
+fn reference_time_of_the_strength_shifts_the_yield_stress() {
+    let (pop, c) = (200.0, 0.005);
+    let section = wide_section(Precon::Pop(pop), c);
+    let shift = 0.01_f64.powf(c / (0.1 - 0.01));
+    for (tau_ref, factor) in [(None, 1.0), (Some(1.0), 1.0), (Some(100.0), shift)] {
+        let coupling = Coupling { tau_ref, su_stress: SuStress::Slices, ..wide_coupling() };
+        let state = &states(&section, &coupling, &[0.0, 1.0])[0];
+        let model = build_stage(&section, state, &coupling).unwrap();
+        let mut checked = 0;
+        for (s, slice, _) in clay_slices(&model) {
+            let depth = -s.base_mid;
+            // constant within half a cell from the top and the base
+            if depth > 0.2 && depth < H - 0.2 {
+                let want = factor * ((15.0 - GAMMA_W) * depth + pop);
+                assert!((slice.sigma_y.unwrap() - want).abs() < 1e-9 * want, "depth {depth}: {:?}", slice.sigma_y);
+                checked += 1;
+            }
+        }
+        assert!(checked > 20);
+    }
+}
+
+fn example_coupling() -> Coupling {
+    Coupling {
+        fill: fill(),
+        soils: vec![
+            SoilStrength { name: "peat".into(), strength: Strength::Shansep { s: 0.40, m: 0.85 }, strength_above: Some(mc(2.0, 20.0)) },
+            SoilStrength { name: "clay".into(), strength: Strength::Shansep { s: 0.25, m: 0.80 }, strength_above: None },
+        ],
+        su_stress: SuStress::Settlement,
+        tau_ref: None,
+        max_spacing: 2.0,
+        x_min: None,
+        x_max: None,
+        merge: DEFAULT_MERGE,
+        max_band: DEFAULT_MAX_BAND,
+    }
+}
+
+/// Verticals at the ends, the kinks and the toes and crests of the loads,
+/// next to a vertical face, and nowhere further apart than asked.
+#[test]
+fn verticals_stand_at_the_kinks() {
+    let mut section = example_section();
+    section.surface = vec![(-40.0, 0.0), (-21.3, 0.0), (40.0, 0.0)];
+    section.loads.push(StripLoad::uniform(200.0, -3.0, 3.0, 9.0));
+    section.loads.push(StripLoad { time: 300.0, t_end: None, points: vec![(20.0, 0.0), (22.0, 0.0), (22.0, 5.0), (25.0, 0.0)], fill: None });
+    let xs = example_coupling().verticals(&section).unwrap();
+    for x in [-40.0, -21.3, -14.0, -5.0, 5.0, 14.0, -3.0 - FACE_OFFSET, -3.0, 3.0, 3.0 + FACE_OFFSET, 22.0, 22.0 + FACE_OFFSET, 40.0] {
+        assert!(xs.iter().any(|v| (v - x).abs() < 1e-12), "no vertical at {x}");
+    }
+    assert!(!xs.iter().any(|v| (v - (22.0 - FACE_OFFSET)).abs() < 1e-9));
+    assert!(xs.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] <= 2.0 + 1e-9));
+    let narrow = Coupling { x_min: Some(-10.0), x_max: Some(30.5), ..example_coupling() }.verticals(&section).unwrap();
+    assert_eq!((narrow[0], narrow[narrow.len() - 1]), (-10.0, 30.5));
+}
+
+/// The example of isotache1d, an embankment in two lifts on peat and clay
+/// with drains: the factor of safety is lowest right after a lift and
+/// rises while the soil consolidates (the pattern of staged construction,
+/// Ladd 1991).
+#[test]
+fn factor_of_safety_drops_at_a_lift_and_recovers() {
+    let section = example_section();
+    let coupling = example_coupling();
+    let grid = TimeGrid { dt0: EXAMPLE_DT0, growth: EXAMPLE_GROWTH, dt_max: EXAMPLE_DT_MAX, t_end: None };
+    let search = BishopGrid {
+        xc: Range { min: 4.0, max: 20.0, n: 17 },
+        yc: Range { min: 3.5, max: 15.5, n: 13 },
+        tangent: Range { min: -9.0, max: -1.0, n: 9 },
+        move_grid: true,
+    };
+    let settings = Settings { max_slice_width: 0.5, direction: Direction::Right, min_depth: 2.0, min_length: 0.0 };
+    let res = coupled_run(&section, &[45.0, 89.0, 365.0, 10_000.0], &grid, &coupling, &search, &settings).unwrap();
+
+    let moments: Vec<Moment> = res.stages.iter().map(|s| s.moment).collect();
+    assert_eq!(moments, [Moment::After(0.0), Moment::Time, Moment::Time, Moment::After(90.0), Moment::Time, Moment::Time]);
+    let t: Vec<f64> = res.stages.iter().map(|s| s.t).collect();
+    assert_eq!(t, [EXAMPLE_DT0, 45.0, 89.0, 90.0 + EXAMPLE_DT0, 365.0, 10_000.0]);
+    let fs: Vec<f64> = res.stages.iter().map(|s| s.fs().unwrap()).collect();
+    // first lift, consolidation, second lift, consolidation
+    assert!(fs[0] < fs[1] && fs[1] < fs[2], "{fs:?}");
+    assert!(fs[3] < fs[2] && fs[3] < fs[4] && fs[4] < fs[5], "{fs:?}");
+    assert!(res.stages.iter().all(|s| s.fs_other.is_some()));
+
+    // the last stage: the crest settled, the fill is 5 m high on top of it
+    let last = &res.stages[5].model;
+    let (settlement, x) = last.max_settlement;
+    assert!(settlement > 2.0 && settlement < 3.5 && x.abs() <= 5.0);
+    let centre = res.xs.iter().position(|&x| x == 1.0).unwrap();
+    let s_centre = res.settlement.settlement[centre][3];
+    assert!((last.geometry.surface_y(1.0).unwrap() - (90.0 / 18.0 - s_centre)).abs() < 1e-6);
+    assert!((last.geometry.surface_y(-30.0).unwrap() + res.settlement.settlement[5][3]).abs() < 1e-6);
+
+    // mass of each layer: 240 and 560 m2 of soil before, less the water
+    for (name, gamma, before) in [("peat", 10.5, 240.0), ("clay", 15.0, 560.0)] {
+        let (weight, now) = saturated_weight(last, name);
+        assert!(now < before - 5.0);
+        assert!((weight - (gamma * before - GAMMA_W * (before - now))).abs() < 1e-6 * weight, "{name}");
+    }
+    // under the slope the load is spread in isotache1d and not here
+    assert!(last.stress_check.max_difference.abs() > 5.0);
+}
+
+fn refused(section: &Section, coupling: &Coupling, needle: &str) {
+    match coupling.validate(section) {
+        Err(e) => assert!(e.to_string().contains(needle), "'{e}' does not mention '{needle}'"),
+        Ok(()) => panic!("accepted, expected '{needle}'"),
+    }
+}
+
+#[test]
+fn coupling_is_checked_against_the_settlement_case() {
+    let section = example_section();
+    let ok = example_coupling();
+    ok.validate(&section).unwrap();
+    refused(&section, &Coupling { max_spacing: 0.0, ..ok.clone() }, "max_spacing");
+    refused(&section, &Coupling { merge: -1.0, ..ok.clone() }, "merge");
+    refused(&section, &Coupling { max_band: 0.0, ..ok.clone() }, "max_band");
+    refused(&section, &Coupling { tau_ref: Some(0.0), ..ok.clone() }, "tau_ref");
+    refused(&section, &Coupling { x_min: Some(10.0), x_max: Some(-10.0), ..ok.clone() }, "x_min");
+    refused(&section, &Coupling { fill: FillSoil { gamma_unsat: 0.0, ..fill() }, ..ok.clone() }, "unit weights");
+    refused(&section, &Coupling { fill: FillSoil { name: " ".into(), ..fill() }, ..ok.clone() }, "no name");
+    refused(&section, &Coupling { fill: FillSoil { name: "peat".into(), ..fill() }, ..ok.clone() }, "name of the soil");
+    refused(&section, &Coupling { fill: FillSoil { strength: mc(-1.0, 30.0), ..fill() }, ..ok.clone() }, "fill");
+    refused(&section, &Coupling { soils: ok.soils[..1].to_vec(), ..ok.clone() }, "'clay' of the settlement case has no strength");
+    let mut twice = ok.clone();
+    twice.soils.push(ok.soils[0].clone());
+    refused(&section, &twice, "given twice");
+    let mut unknown = ok.clone();
+    unknown.soils.push(SoilStrength { name: "sand".into(), strength: mc(0.0, 30.0), strength_above: None });
+    refused(&section, &unknown, "not a soil of the settlement case");
+    let mut bad = ok.clone();
+    bad.soils[1].strength = Strength::Shansep { s: -0.2, m: 0.8 };
+    refused(&section, &bad, "clay");
+
+    let mut other_fill = example_section();
+    other_fill.loads[0] = other_fill.loads[0].clone().with_fill(17.0, 19.0);
+    refused(&other_fill, &ok, "load 0 of the settlement case is fill of 17 and 19");
+    let mut invalid = example_section();
+    invalid.dz = 0.0;
+    refused(&invalid, &ok, "settlement:");
+}
+
+/// Fill that is dug away below the original surface is not supported:
+/// refused when the coupling is checked, and again when a stage is built.
+#[test]
+fn excavation_is_refused() {
+    let mut section = wide_section(Precon::Pop(50.0), 0.0);
+    section.loads = vec![StripLoad::uniform(0.0, -3000.0, 3000.0, -5.0)];
+    let coupling = wide_coupling();
+    refused(&section, &coupling, "dug away");
+    let res = section.run(&[-20.0, 0.0, 20.0], &[10.0], 1e-3, 1.1, 100.0).unwrap();
+    let e = build_stage(&section, &res.state(&section, 0).unwrap(), &coupling).unwrap_err();
+    assert!(e.to_string().contains("dug away"), "{e}");
+    // taking away what was placed is fine
+    let mut section = wide_section(Precon::Pop(50.0), 0.0);
+    section.loads.push(StripLoad::uniform(50.0, -3000.0, 3000.0, -Q).ramp_until(60.0));
+    coupling.validate(&section).unwrap();
+}
+
+/// A wide fill placed between day 10 and day 30: a stage at the end of
+/// the ramp, none one time step after its start or its end. The fill is
+/// level, so no circle has a driving moment to speak of.
+#[test]
+fn a_ramp_gives_a_stage_at_its_end() {
+    let mut section = wide_section(Precon::Ocr(1.0), 0.004);
+    section.loads = vec![StripLoad::uniform(10.0, -3000.0, 3000.0, Q).ramp_until(30.0).with_fill(18.0, 20.0)];
+    let grid = TimeGrid { dt0: 1e-3, growth: 1.1, dt_max: 100.0, t_end: Some(60.0) };
+    let search = BishopGrid {
+        xc: Range { min: -2.0, max: 2.0, n: 3 },
+        yc: Range { min: 6.0, max: 8.0, n: 2 },
+        tangent: Range { min: -4.0, max: -2.0, n: 2 },
+        move_grid: false,
+    };
+    let settings = Settings { max_slice_width: 0.5, direction: Direction::Both, min_depth: 0.0, min_length: 0.0 };
+    let res = coupled_run(&section, &[50.0], &grid, &wide_coupling(), &search, &settings).unwrap();
+    let moments: Vec<Moment> = res.stages.iter().map(|s| s.moment).collect();
+    assert_eq!(moments, [Moment::Before(30.0), Moment::Time]);
+    assert_eq!(res.stages[0].t, 30.0);
+    // (rounding can leave a driving moment of nearly nothing)
+    let fs: Vec<Option<f64>> = res.stages.iter().map(|s| s.fs()).collect();
+    assert!(fs.iter().all(|f| f.is_none_or(|f| f > 1e3)), "{fs:?}");
+    // all of the fill is there, on a surface that has settled a little
+    let top = res.stages[0].model.geometry.surface_y(0.0).unwrap();
+    assert!(top > 1.5 && top < 2.0);
+}

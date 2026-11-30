@@ -133,6 +133,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isotache-cli"
+version = "0.1.0"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+dependencies = [
+ "clap",
+ "isotache-fit",
+ "isotache1d",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "isotache-fit"
+version = "0.1.0"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+dependencies = [
+ "isotache1d",
+]
+
+[[package]]
+name = "isotache1d"
+version = "0.1.0"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+
+[[package]]
 name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -200,9 +225,19 @@ name = "slipplane-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "isotache-cli",
  "serde",
+ "slipplane-couple",
  "slipplane2d",
  "toml",
+]
+
+[[package]]
+name = "slipplane-couple"
+version = "0.1.0"
+dependencies = [
+ "isotache1d",
+ "slipplane2d",
 ]
 
 [[package]]
