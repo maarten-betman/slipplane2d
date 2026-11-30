@@ -95,10 +95,11 @@ Done: WP0 to WP8.
   - The unit weight is one value per band of a layer (at most 1 m) and
     per piece between verticals, not per cell (C6).
   - `Field::clamped` was added to the core for the settled verticals.
-  - isotache1d is a git dependency on commit `113c05e`. Its pull request
-    (isotache1d #55) was merged with a merge commit on 2026-11-30, so the
-    commit is on main and the dependency stays valid. Move to a tag once
-    isotache1d has one.
+  - isotache1d is a git dependency on commit `53a614f`, its main after
+    isotache1d #58, #59 and #60 (loads that give a level, the residual
+    settlement target), which the marine reclamation example needs. It
+    was `113c05e` before (isotache1d #55, the state for a coupled run).
+    Move to a tag once isotache1d has one.
   - Tier 5 checks done: see `benchmarks/README.md`. Not done: the two
     routes with state points and degrees of consolidation (needs WP10).
 
