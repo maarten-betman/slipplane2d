@@ -9,6 +9,7 @@ Units are m, kPa and kN/m3. `x` is horizontal, elevations are positive upwards. 
 ```
 slipplane check <case.toml>                  # read and validate, compute nothing
 slipplane run <case.toml> [-o out] [--no-files]
+slipplane mc <case.toml> [-o out] [--no-files]   # Monte Carlo over the strength parameters
 python3 scripts/plot.py out [figure.png]     # draw the result (needs matplotlib)
 ```
 
@@ -98,6 +99,31 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 
 !!! warning
     In a slope of soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, with `F = tan(phi) / tan(slope)`. A search then ends on a sliver at the surface. Give `min_depth` to look for the deeper circles; the example does so, and a test shows what happens without it.
+
+## Monte Carlo
+
+```toml
+[[soil]]
+name = "peat"
+# ...
+variation = { s = 0.15, pop = 0.3 }   # coefficients of variation of c, phi, s, m, su, pop
+
+[monte_carlo]
+realisations = 2000   # default 1000
+seed = 1              # default 0
+search = false        # default; true searches the slip plane in every realisation
+```
+
+`slipplane mc` runs the case with its values, and then once per realisation with the parameters of the soils that have a `variation` drawn around those values. A parameter that is not named does not vary. `pop` needs a state point of kind `pop` in a polygon of that soil, and no state lines. `run` and `check` ignore both tables, apart from checking them. See [Monte Carlo](../theory/montecarlo.md).
+
+```
+Monte Carlo: 2000 realisations, seed 1, on the critical slip plane of the case
+stage  name                            F       P5      P50      P95     mean     F < 1
+    1  stage 1                     1.287    1.082    1.281    1.522    1.290     0.4 %
+note: in 3 realisations a parameter was held at its limit (phi at 89 degrees, m at 1 or POP at 0)
+```
+
+It writes `montecarlo.csv` (one line per stage: the factor of safety of the case, P5, P50, P95, mean, the share below 1, the number of realisations and of those without a slip plane) and `realisations.csv` (the factor of safety of every realisation, one column per stage).
 
 ## Loads, consolidation and forbidden lines
 

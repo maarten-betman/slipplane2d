@@ -146,7 +146,7 @@ fn every_rule_of_the_coupling_file() {
     let dug = settlement().replace("[[-5.0, 0.0], [-2.0, 18.0], [2.0, 18.0], [5.0, 0.0]]", "[[-5.0, 0.0], [-2.0, -80.0], [2.0, -80.0], [5.0, 0.0]]");
     assert!(message(&dug, &coupling()).contains("dug away"));
     // a soil without strength
-    let missing = coupling().replace("[[soil]]\nname = \"clay\"\nstrength = { model = \"shansep\", s = 0.25, m = 0.80 }\n", "");
+    let missing = coupling().replace("[[soil]]\nname = \"clay\"\nstrength = { model = \"shansep\", s = 0.25, m = 0.80 }\nvariation = { s = 0.15 }\n", "");
     assert!(message(&settlement(), &missing).contains("soil 'clay' of the settlement case has no strength"));
 }
 

@@ -11,8 +11,8 @@ case file, with Mohr-Coulomb, SHANSEP and Su table strength and pore
 pressure from head lines, and so does the coupled run on an isotache1d
 settlement case, with loads, degrees of consolidation, construction stages
 and constraints on the slip plane, from the command line and from Python
-(work packages 0 to 11 of the plan). Monte Carlo and the comparison with
-D-Stability are not there yet.
+and with a Monte Carlo over the strength parameters (work packages 0 to
+11 and 13 of the plan). The comparison with D-Stability is not there yet.
 
 ```
 cargo run --release -- run examples/embankment.toml
@@ -96,6 +96,7 @@ interface.
 - [`docs/theory/uplift-van.md`](docs/theory/uplift-van.md): Uplift-Van, its search and its checks
 - [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
 - [`docs/theory/loads-and-stages.md`](docs/theory/loads-and-stages.md): loads, degrees of consolidation, stages and constraints
+- [`docs/theory/montecarlo.md`](docs/theory/montecarlo.md): Monte Carlo, alone and joint with the settlement model
 - [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
 

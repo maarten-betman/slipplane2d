@@ -9,9 +9,10 @@ use crate::CliError;
 use serde::Deserialize;
 use slipplane2d::{
     bishop, bishop_search, forbidden_line, spencer, spencer_search, uplift_van, uplift_van_search, BishopGrid, BishopResult, Circle,
-    Direction, DualCircle, Error, Geometry, Interval, Layer, LineLoad, Loads, Optimiser, Polygon, Polyline, Range, ReferenceLine,
+    Direction, DualCircle, Error, Geometry, Interval, Layer, LineLoad, Loads, MonteCarlo, Optimiser, Polygon, Polyline, Range, ReferenceLine,
     SearchPoint, SearchResult, Settings, SlipPlane, Soil, SoilConsolidation, SpencerArea, SpencerResult, SpencerSearch, Stage,
-    StageData, State, StateKind, StateLine, StatePoint, Strength, UniformLoad, UpliftVanArea, UpliftVanResult, UpliftVanSearch, Water,
+    StageData, State, StateKind, StateLine, StatePoint, Strength, UniformLoad, UpliftVanArea, UpliftVanResult, UpliftVanSearch, Variation,
+    Water,
 };
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -43,6 +44,43 @@ struct CaseFile {
     forbidden_line: Option<Vec<ForbiddenLineIn>>,
     #[serde(default)]
     stage: Vec<StageIn>,
+    monte_carlo: Option<MonteCarloIn>,
+}
+
+fn default_realisations() -> usize {
+    1000
+}
+
+/// Settings of `slipplane mc`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MonteCarloIn {
+    #[serde(default = "default_realisations")]
+    pub(crate) realisations: usize,
+    #[serde(default)]
+    pub(crate) seed: u64,
+    /// Search the critical slip plane in every realisation, instead of
+    /// taking the one of the case with the mean values.
+    #[serde(default)]
+    pub(crate) search: bool,
+}
+
+/// Coefficients of variation of a soil, for Monte Carlo.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(crate) struct VariationIn {
+    c: f64,
+    phi: f64,
+    s: f64,
+    m: f64,
+    su: f64,
+    pop: f64,
+}
+
+impl From<VariationIn> for Variation {
+    fn from(v: VariationIn) -> Self {
+        Variation { c: v.c, phi: v.phi, s: v.s, m: v.m, su: v.su, pop: v.pop }
+    }
 }
 
 /// A stage: what it gives replaces that part of the stage before it.
@@ -192,6 +230,7 @@ struct SoilIn {
     gamma_sat: f64,
     strength: StrengthIn,
     strength_above: Option<StrengthIn>,
+    variation: Option<VariationIn>,
 }
 
 fn one() -> f64 {
@@ -507,9 +546,25 @@ pub struct Case {
     pub forbidden: Vec<Vec<slipplane2d::Point>>,
     /// the stages before this one, for the yield stress
     pub history: Vec<StageData>,
+    /// What the state was made of: Monte Carlo makes it anew with
+    /// another POP.
+    pub state_spec: Option<StateSpec>,
+    /// Monte Carlo: the soils with a `variation` and the `[monte_carlo]`
+    /// table (its defaults when the file has none).
+    pub monte_carlo: MonteCarlo,
+    /// Monte Carlo searches the slip plane in every realisation.
+    pub mc_search: bool,
     pub settings: Settings,
     pub method: Method,
     pub task: Task,
+}
+
+/// The input of a `State`.
+#[derive(Clone, Debug)]
+pub struct StateSpec {
+    pub kind: StateKind,
+    pub points: Vec<StatePoint>,
+    pub lines: Vec<StateLine>,
 }
 
 /// The result of a Spencer run.
@@ -596,6 +651,7 @@ struct Built {
     geometry: Geometry,
     water: Option<Water>,
     state: Option<State>,
+    state_spec: Option<StateSpec>,
     loads: Loads,
     forbidden: Vec<Vec<slipplane2d::Point>>,
 }
@@ -662,6 +718,7 @@ impl Parts {
             }
         };
 
+        let mut state_spec = None;
         let state = match &self.state {
             None => None,
             Some(s) => {
@@ -678,6 +735,7 @@ impl Parts {
                         value: Polyline::new(&format!("state line {i}: value"), &l.value)?,
                     });
                 }
+                state_spec = Some(StateSpec { kind, points: points.clone(), lines: lines.clone() });
                 Some(State::new(&geometry, kind, &points, lines)?)
             }
         };
@@ -717,7 +775,7 @@ impl Parts {
         for line in &self.forbidden_line {
             forbidden.push(forbidden_line(&line.points)?);
         }
-        Ok(Built { geometry, water, state, loads, forbidden })
+        Ok(Built { geometry, water, state, state_spec, loads, forbidden })
     }
 }
 
@@ -765,6 +823,8 @@ impl Case {
         let file = CaseFile::deserialize(de).map_err(|e| CliError::Parse(e.to_string()))?;
 
         let names: Vec<String> = file.soil.iter().map(|s| s.name.clone()).collect();
+        let variations: Vec<(usize, Variation)> =
+            file.soil.iter().enumerate().filter_map(|(i, s)| s.variation.map(|v| (i, v.into()))).collect();
         let soils: Vec<Soil> = file
             .soil
             .into_iter()
@@ -878,6 +938,34 @@ impl Case {
         } else {
             return Err(invalid("the case does not say what to compute".into()));
         };
+        let mc = file.monte_carlo;
+        let monte_carlo = MonteCarlo {
+            realisations: mc.as_ref().map_or_else(default_realisations, |m| m.realisations),
+            seed: mc.as_ref().map_or(0, |m| m.seed),
+            variations,
+        };
+        monte_carlo.validate(&soils)?;
+        // POP can vary only where it is given, as a point in a polygon
+        for (soil, v) in &monte_carlo.variations {
+            if v.pop == 0.0 {
+                continue;
+            }
+            let name = &soils[*soil].name;
+            let mut found = false;
+            for (_, b) in &built {
+                let Some(spec) = &b.state_spec else { continue };
+                if spec.kind != StateKind::Pop || !spec.lines.is_empty() {
+                    return Err(invalid(format!(
+                        "monte carlo: the POP of soil '{name}' can vary only with state points of kind \"pop\", without state lines"
+                    )));
+                }
+                found |= spec.points.iter().any(|p| b.geometry.polygon_at(p.x, p.y).is_some_and(|ip| b.geometry.polygons()[ip].soil == *soil));
+            }
+            if !found {
+                return Err(invalid(format!("monte carlo: soil '{name}' has a variation of POP but no state point gives it one")));
+            }
+        }
+        let mc_search = mc.is_some_and(|m| m.search);
         let mut history: Vec<StageData> = Vec::new();
         let mut cases = Vec::new();
         for (name, b) in built {
@@ -890,6 +978,9 @@ impl Case {
                 loads: b.loads,
                 forbidden: b.forbidden,
                 history: history.clone(),
+                state_spec: b.state_spec,
+                monte_carlo: monte_carlo.clone(),
+                mc_search,
                 settings,
                 method,
                 task: task.clone(),

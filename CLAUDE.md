@@ -27,6 +27,8 @@ cargo run --release -- run examples/embankment.toml   # example case: result on 
 cargo run --release -- check <case.toml>          # validate a case file without computing
 cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml   # coupled run
 cargo run --release -- coupled <settlement.toml> <coupling.toml> --check   # validate both files
+cargo run --release -- mc examples/embankment.toml   # Monte Carlo: P5/P50/P95 of the factor of safety
+cargo run --release -- coupled-mc examples/coupled/settlement.toml examples/coupled/coupling.toml   # joint Monte Carlo, 80 s
 cargo clippy --workspace --all-targets -- -D warnings
 
 # Python bindings (not part of plain `cargo test`; need Python and maturin, in a virtual environment)
@@ -54,6 +56,8 @@ Cargo workspace, as isotache1d.
     (`uplift_van`), its search area and search (`uplift_van_search`)
   - `src/optimise.rs` the seeded optimiser of the two searches
     (differential evolution), not public
+  - `src/montecarlo.rs` seeded draws of the strength parameters
+    (`MonteCarlo`, `Variation`), `statistics`, `in_parallel`
   - `src/load.rs`     uniform and line loads (`Loads`), excess pore
     pressure from degrees of consolidation, what a stage hands to the
     next (`StageData`)
@@ -76,7 +80,8 @@ Cargo workspace, as isotache1d.
     optimiser against brute force (`spencer.rs`), Uplift-Van against
     Bishop, a hand calculation, the submerged weight and brute force
     (`uplift.rs`), loads, consolidation, the yield stress through
-    stages and the constraints by hand (`loads.rs`), one test per
+    stages and the constraints by hand (`loads.rs`), Monte Carlo
+    against the lognormal closed form (`montecarlo.rs`), one test per
     validation rule
     and per reason to reject (`validation.rs`)
 - `crates/couple` (`slipplane-couple`): a stage of the stability model
@@ -87,7 +92,8 @@ Cargo workspace, as isotache1d.
     weights, pore pressure field, `su` and yield stress fields, the
     stress check), `coupled_run` (the stages in time, Bishop) and
     `coupled_run_with` (any method, with `Extras`: loads and forbidden
-    lines of the coupling)
+    lines of the coupling), `coupled_monte_carlo` (one realisation
+    drives both models)
   - `tests/coupling.rs` a wide load against the settlement run itself
     (total stress, mass, pore pressure, `su`), unloading, the reference
     time, the verticals, the pattern in time, the two routes, the
@@ -97,6 +103,8 @@ Cargo workspace, as isotache1d.
   live here
   - `src/input.rs`    TOML schema, converted to core types (`Case`)
   - `src/output.rs`   the summary on the screen and the CSV files
+  - `src/montecarlo.rs` Monte Carlo on a case: the stages of a
+    realisation, the table, `montecarlo.csv` and `realisations.csv`
   - `src/coupled.rs`  the coupling file, `CoupledCase` (reads the
     settlement case with the `isotache-cli` crate), the table of stages,
     `stages.csv` and a directory per stage
@@ -108,6 +116,9 @@ Cargo workspace, as isotache1d.
   - `tests/stages.rs` the staged example, its files, one entry per rule
     of loads, stages and constraints (its own `bad_cases()`), `check`
     against `run`
+  - `tests/montecarlo.rs` the Monte Carlo of the example, seeds, the
+    search per realisation, the files, the rules, and the joint run
+    from its two files
   - `tests/coupled.rs` the coupled example (its factors of safety), its
     files, one entry per rule of the coupling file (`bad_couplings()`),
     `--check` against a run
@@ -149,6 +160,7 @@ Cargo workspace, as isotache1d.
   `docs/theory/spencer.md`: Spencer, its search and its checks;
   `docs/theory/loads-and-stages.md`: loads, consolidation, stages and
   constraints;
+  `docs/theory/montecarlo.md`: Monte Carlo, alone and joint;
   `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/python.md`: the Python package;
   `docs/guide/case-file.md`: the case file, the commands and the
@@ -184,7 +196,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9, 17 and 18 in WP10. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9, 17 and 18 in WP10, 19 in WP13. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -423,6 +435,24 @@ and tested.
     copy of the one before it with the parts it gives replaced whole;
     the state is not copied. A stage without a slip plane is reported
     and is not an error when the case has more than one stage.
+
+19. **Monte Carlo.** Six standard normal numbers per soil with a
+    variation and per realisation, in the order `c`, `phi`, `s`, `m`,
+    `su`, `pop`, used or not, all drawn before anything is computed
+    (see 9). `c`, `phi`, `s`, `m`, `su`: the value times
+    `exp(sigma z - sigma^2 / 2)`, `sigma^2 = ln(1 + cov^2)`; `phi` at
+    most 89 degrees, the dilatancy angle at most `phi`, `m` at most 1.
+    POP: the value times `max(0, 1 + cov z)`, in state points of kind
+    `pop` only, by the soil of their polygon. A coefficient of
+    variation of 0 leaves a parameter bit for bit. A soil is the same
+    in all stages of a realisation. The realisations run on the
+    critical slip plane of the mean run unless `search` is on. The
+    quantiles are linear between sorted values, over the realisations
+    that have a factor of safety. Joint with isotache1d: the settlement
+    draws are those of `isotache1d::monte_carlo` for the same seed
+    (four per soil: permeability, b, c, POP; a test holds this bit for
+    bit), the strength draws come from the stream `seed ^
+    STRENGTH_STREAM`, and POP varies in the settlement case only.
 
 ## Branches
 

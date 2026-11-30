@@ -14,17 +14,20 @@ name = "fill"
 gamma_unsat = 18.0
 gamma_sat = 20.0
 strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+variation = { phi = 0.05 }      # for `slipplane coupled-mc`, see [monte_carlo] below
 
 # Strength of every soil of the settlement case, by its name. The models
 # are those of a plain case file.
 [[soil]]
 name = "peat"
 strength = { model = "shansep", s = 0.40, m = 0.85 }
+variation = { s = 0.15 }
 strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }
 
 [[soil]]
 name = "clay"
 strength = { model = "shansep", s = 0.25, m = 0.80 }
+variation = { s = 0.15 }
 
 [coupling]
 # times = [60.0, 400.0]     # default: output.times of the settlement case
@@ -72,3 +75,15 @@ move_grid = true
 #
 #   [[forbidden_line]]
 #   points = [[9.0, 0.5], [9.0, -6.0]]
+
+# Monte Carlo: `slipplane coupled-mc settlement.toml coupling.toml`.
+# One realisation drives both models. It draws the settlement parameters
+# of the soils that have a `variation` in the settlement case (kv, kh, b,
+# c, pop) and the strength parameters of the soils that have one here
+# (c, phi, s, m, su), each a coefficient of variation. The POP varies in
+# the settlement case: the yield stress comes from there.
+[monte_carlo]
+realisations = 200          # default 1000
+seed = 1                    # default 0
+# search = false            # true: search the slip plane in every realisation
+                            # (slow); false: the critical one of the mean run
