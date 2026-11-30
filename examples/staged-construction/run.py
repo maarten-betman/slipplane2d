@@ -8,7 +8,7 @@ Needs the Python packages of both models (`slipplane_stability` of this
 repository and `isotache_settlement` of isotache1d), numpy and matplotlib.
 It runs settlement.toml with coupling.toml as they are (the staged
 schedule), and once more with the three lifts placed one after the other
-without waiting. It writes three figures to docs/assets/figures/ and
+without waiting; the working platform and the drains are the same in both. It writes three figures to docs/assets/figures/ and
 prints the numbers of docs/examples/staged-construction.md.
 """
 
@@ -31,8 +31,8 @@ FIG = HERE.parents[1] / "docs" / "assets" / "figures"
 RED, BLUE, GREY = "#c1121f", "#1d4e89", "#555555"
 SOIL = {"fill": "#e6d5a8", "peat": "#b08968", "clay": "#9fb4c7"}
 GAMMA_FILL = 18.0
-FAST = [(0.0, 30.0), (30.0, 60.0), (60.0, 90.0)]      # the lifts without waiting
-PROFILE_TIMES = [1.0, 149.0, 299.0, 10000.0]          # day 1 stands for the start
+FAST = [(0.0, 10.0), (40.0, 70.0), (70.0, 100.0), (100.0, 130.0)]   # the platform, then the lifts without waiting
+PROFILE_TIMES = [1.0, 189.0, 339.0, 10000.0]          # day 1 stands for the start
 PROFILE_XS = [0.0, 12.0, 17.0]                        # centre, under the slope, near the toe
 
 
@@ -60,7 +60,7 @@ def variant(settlement, coupling, times):
     return case, coupled, iso.run(case)
 
 
-def time_figure(runs):
+def time_figure(runs, settlement_drains):
     fig, axes = plt.subplots(4, 1, figsize=(9, 10), sharex=True)
     t = np.linspace(0.0, 600.0, 601)
     for (label, col), (case, coupled, section) in runs.items():
@@ -76,12 +76,15 @@ def time_figure(runs):
     axes[2].set_ylabel("largest excess pore pressure\nat the centre [kPa]")
     axes[3].set_ylabel("factor of safety")
     axes[3].axhline(1.0, color="black", linewidth=0.8, linestyle="--")
-    axes[3].set_ylim(0.8, 1.8)
+    axes[3].set_ylim(0.8, 2.0)
     axes[3].set_xlabel("time [day]")
     axes[3].set_xlim(0, 600)
     for ax in axes:
         ax.grid(alpha=0.25)
-    fig.suptitle("Embankment of 5 m in three lifts: with waiting periods and without", fontsize=11)
+    for ax in axes:
+        ax.axvline(settlement_drains, color=GREY, linewidth=0.8, linestyle=":")
+    axes[0].text(settlement_drains + 4, 4.4, "drains installed", fontsize=8, color=GREY)
+    fig.suptitle("Embankment of 5 m, a platform and three lifts: with waiting periods and without", fontsize=11)
     fig.tight_layout()
     fig.savefig(FIG / "staged_construction.png", dpi=130)
     plt.close(fig)
@@ -132,8 +135,8 @@ def draw_stage(ax, stage, title):
 
 def section_figure(coupled, fast):
     fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), sharex=True)
-    picks = [(coupled, int(np.argmin(np.where(coupled.times <= 30.0, coupled.fs, np.inf))), "with waiting"),
-             (coupled, int(np.where(coupled.times == 330.0)[0][0]), "with waiting"),
+    picks = [(coupled, int(np.where(coupled.times == 70.0)[0][0]), "with waiting"),
+             (coupled, int(np.where(coupled.times == 370.0)[0][0]), "with waiting"),
              (fast, int(np.nanargmin(fast.fs)), "without waiting")]
     for ax, (res, i, label) in zip(axes, picks):
         sc = draw_stage(ax, res.stage(i), f"Day {res.times[i]:g}, {label}: F = {res.fs[i]:.3f}, "
@@ -154,12 +157,12 @@ def main():
     for ld, (start, end) in zip(quick["load"], FAST):
         ld["time"], ld["t_end"] = start, end
     fast = variant(quick, coupling, dense)
-    time_figure({("with waiting (settlement.toml)", BLUE): staged, ("without waiting", RED): fast})
+    time_figure({("with waiting (settlement.toml)", BLUE): staged, ("without waiting", RED): fast}, settlement["drains"]["t_install"])
     strength_figure(staged[2])
     section_figure(staged[1], fast[1])
 
-    for name, (case, coupled, section), days in (("with waiting", staged, (30.0, 180.0, 330.0)),
-                                                 ("without waiting", fast, (30.0, 60.0, 90.0))):
+    for name, (case, coupled, section), days in (("with waiting", staged, (10.0, 29.0, 70.0, 189.0, 220.0, 339.0, 370.0)),
+                                                 ("without waiting", fast, (10.0, 70.0, 100.0, 130.0))):
         print(name)
         for i in range(len(coupled)):
             if coupled.moments[i] != "time" or coupled.times[i] in settlement["output"]["times"]:
