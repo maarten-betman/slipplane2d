@@ -9,6 +9,8 @@
 //!   the base of a slice
 //! - `water`:    phreatic line, reference lines with heads, free water, pore
 //!   pressure from a field on verticals
+//! - `load`:     uniform and line loads, excess pore pressure from
+//!   degrees of consolidation, what a stage hands to the next
 //! - `bishop`:   Bishop's method on a circle and the grid search
 //! - `uplift`:   Uplift-Van on two circles with a horizontal part, and
 //!   its search
@@ -21,6 +23,7 @@
 pub mod bishop;
 pub mod error;
 pub mod geometry;
+pub mod load;
 mod optimise;
 pub mod slice;
 pub mod slip;
@@ -30,11 +33,12 @@ pub mod uplift;
 pub mod water;
 
 pub use bishop::{
-    bishop, bishop_search, BishopGrid, BishopResult, Direction, Range, SearchResult, Settings, SliceResult, Stage, Trial,
+    bishop, bishop_search, forbidden_line, BishopGrid, BishopResult, Direction, Range, SearchResult, Settings, SliceResult, Stage, Trial,
     F_TOLERANCE,
 };
 pub use error::{Error, Reject};
 pub use geometry::{ColumnPart, Geometry, Layer, Point, Polygon, Polyline, Soil, GAMMA_W, TOL, TOL_GAP};
+pub use load::{LineLoad, Loads, SoilConsolidation, StageData, UniformLoad, MIN_SPREAD_WIDTH};
 pub use slice::{slices, slices_of_body, sliding_bodies, sliding_range, Slice};
 pub use slip::{Circle, DualCircle, SlipPlane};
 pub use spencer::{

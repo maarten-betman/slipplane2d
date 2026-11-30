@@ -51,16 +51,27 @@ enum Command {
 fn execute(cli: Cli) -> Result<(), CliError> {
     match cli.command {
         Command::Run { case, out, no_files } => {
-            let c = Case::load(&case)?;
-            let answer = c.solve()?;
-            print!("{}", output::answer_summary(&c, &answer));
-            if !no_files {
-                let written = output::write_answer(&out, &c, &answer)?;
-                println!("{} files written to {}", written.len(), out.display());
+            let stages = Case::load_stages(&case)?;
+            if let [c] = stages.as_slice() {
+                let answer = c.solve()?;
+                print!("{}", output::answer_summary(c, &answer));
+                if !no_files {
+                    let written = output::write_answer(&out, c, &answer)?;
+                    println!("{} files written to {}", written.len(), out.display());
+                }
+            } else {
+                // every stage is run; one without a slip plane is reported, not an error
+                let answers = output::solve_stages(&stages)?;
+                print!("{}", output::stages_summary(&stages, &answers));
+                if !no_files {
+                    let written = output::write_stages(&out, &stages, &answers)?;
+                    println!("{} files written to {}", written.len(), out.display());
+                }
             }
         }
         Command::Check { case } => {
-            let c = Case::load(&case)?;
+            let stages = Case::load_stages(&case)?;
+            let c = &stages[0];
             let task = match &c.task {
                 Task::Circle(_) => "one circle".to_string(),
                 Task::Plane(points) => format!("one slip plane of {} points", points.len()),
@@ -76,8 +87,9 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                     optimiser.population * (optimiser.generations + 1)
                 ),
             };
+            let count = if stages.len() > 1 { format!("{} stages, the first with ", stages.len()) } else { String::new() };
             println!(
-                "{}: ok ({} soils, {} polygons, {}, {task})",
+                "{}: ok ({count}{} soils, {} polygons, {}, {task})",
                 case.display(),
                 c.geometry.soils().len(),
                 c.geometry.polygons().len(),

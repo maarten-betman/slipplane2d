@@ -32,10 +32,9 @@ use crate::bishop::{shear, Direction, Settings, SliceResult, Stage, F_TOLERANCE}
 use crate::error::{require, Error, Reject};
 use crate::geometry::TOL_GAP;
 use crate::optimise::{minimise, on_bound, Optimiser};
-use crate::slice::{slices_of_body, sliding_bodies};
+use crate::slice::sliding_bodies;
 use crate::slip::{DualCircle, SlipPlane};
 use crate::spencer::side_water;
-use crate::strength::base_strength;
 
 const MAX_ITERATIONS: usize = 500;
 /// The iteration stops when the height of the active force changes less
@@ -107,12 +106,8 @@ fn uplift_van_body(
     if body.0 > dual.xl - TOL_GAP || body.1 < dual.xr + TOL_GAP {
         return Err(Error::Rejected(Reject::NotBothCircles));
     }
-    let slices = slices_of_body(stage.geometry, plane, body, stage.water, settings.max_slice_width, &[])?;
-    settings.check_body(&slices)?;
-    let mut strengths = Vec::with_capacity(slices.len());
-    for slice in &slices {
-        strengths.push(base_strength(stage.geometry, stage.water, stage.state, slice)?);
-    }
+    let slices = stage.slices(plane, body, settings)?;
+    let strengths = stage.strengths(&slices)?;
     let n_left = slices.iter().take_while(|sl| sl.x_mid < dual.xl).count();
     let n_middle = slices[n_left..].iter().take_while(|sl| sl.x_mid <= dual.xr).count();
     let (left, right) = (dual.left(), dual.right());
@@ -123,7 +118,7 @@ fn uplift_van_body(
     let moment = |range: std::ops::Range<usize>, xc: f64, yc: f64| -> f64 {
         slices[range]
             .iter()
-            .map(|sl| sl.weight * (sl.x_weight - xc) + sl.water_vx - sl.water_v * xc + sl.water_hy - sl.water_h * yc)
+            .map(|sl| sl.weight * (sl.x_weight - xc) + sl.top_vx() - sl.top_v() * xc + sl.top_hy() - sl.top_h() * yc)
             .sum()
     };
     let m_l = moment(0..n_left, left.xc, left.yc);
@@ -131,8 +126,8 @@ fn uplift_van_body(
     let middle = &slices[n_left..n_left + n_middle];
     // free water on the middle part: its force towards +x and the moment
     // of that force about the tangent line
-    let h_m: f64 = middle.iter().map(|sl| sl.water_h).sum();
-    let mh_m: f64 = middle.iter().map(|sl| sl.water_hy - sl.water_h * t).sum();
+    let h_m: f64 = middle.iter().map(|sl| sl.top_h()).sum();
+    let mh_m: f64 = middle.iter().map(|sl| sl.top_hy() - sl.top_h() * t).sum();
     // pore water on the bars: force, and force times elevation
     let ((pw_l, mw_l), (pw_r, mw_r)) = match stage.water {
         Some(water) => (side_water(stage, water, dual.xl, t)?, side_water(stage, water, dual.xr, t)?),
@@ -140,7 +135,7 @@ fn uplift_van_body(
     };
     let surface = |x: f64| stage.geometry.surface_y(x).ok_or(Error::Rejected(Reject::LeavesModel));
     let (bar_l, bar_r) = (surface(dual.xl)? - t, surface(dual.xr)? - t);
-    let scale: f64 = slices.iter().map(|sl| sl.weight + sl.water_v.abs() + sl.water_h.abs()).sum::<f64>() + pw_l + pw_r;
+    let scale: f64 = slices.iter().map(|sl| sl.weight + sl.top_v().abs() + sl.top_h().abs()).sum::<f64>() + pw_l + pw_r;
 
     let denominator = |arm_l: f64, arm_r: f64| -> f64 {
         (m_r - (pw_r * right.yc - mw_r)) / (right.r - arm_r) + (m_l + (pw_l * left.yc - mw_l)) / (left.r - arm_l) + pw_r - pw_l - h_m
@@ -158,6 +153,7 @@ fn uplift_van_body(
     if settings.direction != Direction::Both && settings.direction != direction {
         return Err(Error::Rejected(Reject::WrongDirection));
     }
+    settings.check_zones(&slices, d0 > 0.0)?;
     let s = if d0 > 0.0 { 1.0 } else { -1.0 };
 
     // sum(tau l) of the three parts

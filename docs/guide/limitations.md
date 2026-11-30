@@ -4,12 +4,12 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
-- Loads, stages and Monte Carlo follow.
+- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
+- Monte Carlo follows.
 
 ## Case file
 
-- One stage per case. Fill, berms and excavations in steps need one case each for now, and the yield stress is not carried from one to the next.
+- All stages of a case use the same settings and the same slip circle, slip plane or search area.
 - Pore pressure, yield stress and `su` from a field on verticals cannot be given in a case file; they are for the coupled run.
 - Water lines must span the whole model.
 - Output is CSV. There is no JSON output.
@@ -42,6 +42,20 @@ The package is under construction. This page lists what the parts that exist do 
 - A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
+
+## Loads, consolidation and stages
+
+- A degree of consolidation is per soil, not per layer. Two layers of one material that need different degrees need two soils.
+- The degree is one number for a soil: the excess pore pressure is that share of the load at every depth. A real isochrone is not uniform. A coupled run gives the pore pressure of the settlement model instead.
+- Excess pore pressure is zero at and above the phreatic line.
+- The stress of a load is taken at the middle of each slice base. A line load without spread adds no stress there.
+- The spread of a load is not cut off at the surface of a slope, as in D-Stability.
+- The horizontal part of a leaning line load acts on its slice; D-Stability's moment equation (7.8) has the vertical part only.
+- The yield stress carried from an earlier stage is that stage's yield stress on its own effective stress, excess pore pressure included, not its stress at full consolidation as requirement S7 words it. Add a consolidated stage to hand over the full stress.
+- Points are matched between stages by their coordinates. Soil that settled or was moved is not followed; the coupled run is for that.
+- No tree loads, no earthquake.
+- Entry and exit zones are intervals of x only.
+- A coupled run has no loads of its own, no stages and no forbidden lines: its stages come from the settlement run.
 
 ## Uplift-Van and its search
 

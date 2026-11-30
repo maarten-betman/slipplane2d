@@ -317,6 +317,10 @@ pub fn write_all(dir: &Path, case: &CoupledCase, res: &CoupledResult) -> Result<
     for (i, st) in res.stages.iter().enumerate() {
         let sub = dir.join(format!("stage_{i}"));
         let plain = Case {
+            name: format!("stage {i}"),
+            loads: Default::default(),
+            forbidden: Vec::new(),
+            history: Vec::new(),
             geometry: st.model.geometry.clone(),
             water: Some(st.model.water.clone()),
             state: Some(st.model.state.clone()),

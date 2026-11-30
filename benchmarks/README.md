@@ -34,7 +34,24 @@ The two problems are case files in `validation/acads/`, with the published value
 
 The package is 0.002 below the lower of the two other Bishop results in both problems. Its grid is finer (0.5 m between centres, 0.25 m between tangent lines) than the searches described in the manuals.
 
-Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (the Talbingo dam) has not been set up; 3 (the weak layer) is under Spencer below; 4 and 5 (external load, pore pressure) follow with work package 10.
+Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (the Talbingo dam) has not been set up; 3 (the weak layer) is under Spencer below; 4 and 5 (external load, pore pressure) can be run since work package 10 but are not set up.
+
+## Loads, consolidation, stages and constraints
+
+Tests in `crates/core/tests/loads.rs`, `crates/cli/tests/stages.rs` and `crates/couple/tests/coupling.rs`; the example case is `examples/stages.toml`.
+
+| Case | Reference | Package | Accepted | Test |
+| --- | --- | --- | --- | --- |
+| Stress below a uniform and a line load | formulas 9.6 and 9.9 of the D-Stability manual, by hand | equal | 1e-12 | `stress_below_a_uniform_load`, `stress_below_a_line_load` |
+| Load of 21 kPa without spread, Bishop, Spencer, Uplift-Van | a block of soil of the same weight | equal | 1e-7 | `a_load_is_a_block_of_soil_with_the_same_weight` |
+| Moment of loads in Bishop, `phi` = 0 | by hand | equal | 1e-7 | `loads_in_the_moment_of_bishop_by_hand` |
+| Excess pore pressure under a load and under soil | by hand | equal | 1e-9 | `excess_pore_pressure_by_hand` |
+| Degrees of consolidation in three layers | table 5.2 of the D-Stability manual | equal | 1e-12 | `degrees_of_consolidation_of_the_manual` |
+| Yield stress carried from an earlier stage | by hand | equal | 1e-9 | `an_earlier_stage_leaves_its_yield_stress` |
+| Coupled stage against a plain stage with the values of the settlement run (tier 5, two routes), at 200 and 10 000 days | each other | 1.1915 and 1.1903; 1.3468 and 1.3464 | 3 % | `a_plain_case_with_the_values_of_the_settlement_run_gives_the_same` |
+| `examples/stages.toml` | regression values | 1.064, 1.559, 1.000, 1.165, 1.004 | 0.002 | `staged_example_reproduces_its_regression_values` |
+
+ACADS problems 4 (external load) and 5 (pore pressure) are not set up yet.
 
 ## Uplift-Van
 

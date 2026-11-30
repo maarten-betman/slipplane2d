@@ -158,6 +158,11 @@ impl Water {
         self
     }
 
+    /// The pore pressure in this soil comes from the field.
+    pub fn field_covers(&self, soil: usize) -> bool {
+        self.field.as_ref().is_some_and(|(_, soils)| soils.contains(&soil))
+    }
+
     pub fn phreatic(&self) -> &Polyline {
         &self.phreatic
     }

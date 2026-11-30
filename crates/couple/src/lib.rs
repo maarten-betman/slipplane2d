@@ -296,12 +296,12 @@ pub struct StageModel {
 
 impl StageModel {
     pub fn stage(&self) -> Stage<'_> {
-        Stage { geometry: &self.geometry, water: Some(&self.water), state: Some(&self.state) }
+        Stage::new(&self.geometry).with_water(&self.water).with_state(&self.state)
     }
 
     /// The stage with the other choice of `SuStress`.
     pub fn other_stage(&self) -> Stage<'_> {
-        Stage { geometry: &self.geometry, water: Some(&self.water), state: Some(&self.other_state) }
+        Stage::new(&self.geometry).with_water(&self.water).with_state(&self.other_state)
     }
 }
 

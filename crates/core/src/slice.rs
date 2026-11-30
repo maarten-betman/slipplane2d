@@ -51,6 +51,15 @@ pub struct Slice {
     /// vertical force times x, and of horizontal force times y [kN].
     pub water_vx: f64,
     pub water_hy: f64,
+    /// Loads on the slice (`Loads`), as the water forces above: the
+    /// vertical force, positive downwards, the horizontal force towards
+    /// +x, and their moments about the origin. Zero until a stage puts
+    /// its loads on the slices; `sigma_v` and `u` then hold the stress
+    /// and the excess pore pressure of the loads as well.
+    pub load_v: f64,
+    pub load_h: f64,
+    pub load_vx: f64,
+    pub load_hy: f64,
     /// polygon and soil at the middle of the base
     pub polygon: usize,
     pub soil: usize,
@@ -371,6 +380,10 @@ pub fn slices_of_body(
             water_h,
             water_vx,
             water_hy,
+            load_v: 0.0,
+            load_h: 0.0,
+            load_vx: 0.0,
+            load_hy: 0.0,
             polygon,
             soil,
         });
@@ -379,6 +392,24 @@ pub fn slices_of_body(
 }
 
 impl Slice {
+    /// Free water and loads together: the vertical force on the top,
+    /// the horizontal force, and their moments about the origin.
+    pub fn top_v(&self) -> f64 {
+        self.water_v + self.load_v
+    }
+
+    pub fn top_h(&self) -> f64 {
+        self.water_h + self.load_h
+    }
+
+    pub fn top_vx(&self) -> f64 {
+        self.water_vx + self.load_vx
+    }
+
+    pub fn top_hy(&self) -> f64 {
+        self.water_hy + self.load_hy
+    }
+
     /// The base as two points, left and right.
     pub fn base(&self) -> (Point, Point) {
         (Point::new(self.x_left, self.base_left), Point::new(self.x_right, self.base_right))

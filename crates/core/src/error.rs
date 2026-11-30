@@ -21,6 +21,16 @@ pub enum Reject {
     /// The body above a slip plane of two circles does not reach over
     /// both centres: it has no part on one of the circles.
     NotBothCircles,
+    /// The slip plane crosses a forbidden line.
+    CrossesForbiddenLine,
+    /// The entry or the exit point lies outside the zone asked for.
+    OutsideZone,
+    /// Two slice bases next to each other make a sharper angle than the
+    /// minimum asked for (Spencer).
+    TooSharp,
+    /// Less of the thrust line lies inside the body than asked for
+    /// (Spencer).
+    ThrustOutside,
     /// The highest slice is lower than the minimum depth asked for.
     TooShallow,
     /// The slip plane is shorter than the minimum length asked for.
@@ -41,6 +51,10 @@ impl fmt::Display for Reject {
             Reject::CutsSurface => "it crosses the surface more than twice",
             Reject::EndsNotOnSurface => "it does not start and end on the surface",
             Reject::NotBothCircles => "the sliding body does not reach over both circle centres",
+            Reject::CrossesForbiddenLine => "it crosses a forbidden line",
+            Reject::OutsideZone => "its entry or exit point lies outside the zone asked for",
+            Reject::TooSharp => "it has a sharper bend than the minimum angle between slice bases",
+            Reject::ThrustOutside => "too little of the thrust line lies inside the body",
             Reject::TooShallow => "it is shallower than the minimum depth",
             Reject::TooShort => "it is shorter than the minimum length",
             Reject::WrongDirection => "the body slides the other way than asked for",
