@@ -63,7 +63,7 @@ The package is under construction. This page lists what the parts that exist do 
 - Points are matched between stages by their coordinates. Soil that settled or was moved is not followed; the coupled run is for that.
 - No tree loads, no earthquake.
 - Entry and exit zones are intervals of x only.
-- A coupled run has no loads of its own, no stages and no forbidden lines: its stages come from the settlement run.
+- A coupled run has no `[[stage]]` and no degrees of consolidation for the weight of soil: its stages and its pore pressure come from the settlement run. Its own loads and forbidden lines are in the coupling file.
 
 ## Uplift-Van and its search
 
@@ -73,7 +73,6 @@ The package is under construction. This page lists what the parts that exist do 
 - No published benchmark was run: the checks are identities and a hand calculation. The comparison with D-Stability follows.
 - The optimiser is differential evolution, where D-Stability has a particle swarm. It is seeded and repeatable, but does not prove that it found the lowest value.
 - There is no grid search over two grids of centres ("two circles tangent" in D-Stability).
-- A coupled run uses Bishop only.
 
 ## Spencer and its search
 
@@ -84,8 +83,7 @@ The package is under construction. This page lists what the parts that exist do 
 - A search point moves on one line. The search cannot find a slip plane that needs a point off its line; put the lines where the plane should run, and look at the warning about points at the end of their line.
 - The number of points of the slip plane is fixed by the search area.
 - The optimiser is seeded and repeatable, but it does not prove that it found the lowest value. Run two seeds, or a larger population, when the result matters.
-- The constraints of D-Stability on the angle between slice bases and on the share of the thrust line inside the body are not built yet.
-- A coupled run uses Bishop only.
+- The angle between slice bases and the share of the thrust line inside the body are off by default, where D-Stability has 120 degrees and 0.8.
 
 ## Coupled run
 
@@ -99,7 +97,9 @@ The package is under construction. This page lists what the parts that exist do 
 - A design level for the top of the fill that is kept by adding fill is not supported: the fill has the height of the load.
 - Between two verticals boundaries are straight and values linear. A layer that ends between two verticals takes, in its last wedge, values that are interpolated with the cells of another layer.
 - The state at a time that is asked for is interpolated between two time steps of the settlement run. The states at the end of a ramp and after a load placed at once are not. "After" a load is one time step (`dt0`) later, not fully undrained.
-- One search grid for all stages, and Bishop only. A stage on level ground has no meaningful slip circle.
+- One search for all stages, in coordinates that do not settle. A stage on level ground has no meaningful slip plane.
+- Loads of the coupling file do not settle the soil, and a forbidden line does not settle with it.
+- A search with Uplift-Van or Spencer on a coupled stage takes seconds per stage: a few hundred polygons, and a few thousand slip planes.
 - A coupled geometry has a few hundred polygons, and a search on it is some ten times slower per circle than on a plain case.
 - The yield stress is the one isotache1d reports, by its `settings.yield_stress`. `S` and `m` for another rate of loading than the reference time of the settlement case need `tau_ref`.
 

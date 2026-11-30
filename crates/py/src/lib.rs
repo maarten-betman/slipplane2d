@@ -8,7 +8,7 @@ use pyo3::exceptions::{PyIndexError, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use slipplane2d::{BaseStrength, Direction, Error, Model, Slice, SlipPlane};
-use slipplane_cli::{Answer, Case, CliError, CoupledCase, Method, Outcome, Task};
+use slipplane_cli::{Answer, Case, CliError, CoupledCase, Method};
 use slipplane_couple::{CoupledResult as CoupledRun, Moment};
 use std::path::PathBuf;
 
@@ -393,14 +393,15 @@ impl CoupledResult {
     }
 
     /// The critical circle of every stage as (xc, yc, r), shape (n, 3);
-    /// NaN where the stage has none.
+    /// NaN where the stage has none, and for the other methods than
+    /// Bishop (use `stage(i).slip_plane`).
     #[getter]
     fn circles<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
         let rows = self
             .inner
             .stages
             .iter()
-            .map(|s| s.search.as_ref().map_or(vec![f64::NAN; 3], |r| vec![r.best.circle.xc, r.best.circle.yc, r.best.circle.r]))
+            .map(|s| s.search().map_or(vec![f64::NAN; 3], |r| vec![r.best.circle.xc, r.best.circle.yc, r.best.circle.r]))
             .collect();
         matrix(py, rows, 3)
     }
@@ -409,6 +410,16 @@ impl CoupledResult {
     #[getter]
     fn max_settlement<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         vector(py, self.inner.stages.iter().map(|s| s.model.max_settlement.0))
+    }
+
+    /// "bishop", "uplift_van" or "spencer"
+    #[getter]
+    fn method(&self) -> &'static str {
+        match self.case.method {
+            Method::Bishop => "bishop",
+            Method::UpliftVan => "uplift_van",
+            Method::Spencer => "spencer",
+        }
     }
 
     /// x of the verticals of the settlement run
@@ -421,22 +432,9 @@ impl CoupledResult {
     /// critical circle and the slices.
     fn stage(&self, i: usize) -> PyResult<StageResult> {
         let st = self.inner.stages.get(i).ok_or_else(|| PyIndexError::new_err(format!("stage {i} of {}", self.inner.stages.len())))?;
-        let case = Case {
-            name: format!("t = {} days", st.t),
-            geometry: st.model.geometry.clone(),
-            water: Some(st.model.water.clone()),
-            state: Some(st.model.state.clone()),
-            loads: Default::default(),
-            forbidden: Vec::new(),
-            history: Vec::new(),
-            settings: self.case.settings,
-            method: Method::Bishop,
-            task: Task::Search(self.case.search),
-        };
-        let answer = match &st.search {
-            Some(search) => Ok(Answer::Bishop(Outcome { best: search.best.clone(), search: Some(search.clone()) })),
-            None => Err("no slip circle of the search could be computed".to_string()),
-        };
+        let (mut case, answer) = self.case.plain_stage(i, st);
+        case.name = format!("t = {} days", st.t);
+        let answer = answer.ok_or_else(|| "no slip plane of the search could be computed".to_string());
         Ok(StageResult { case, answer })
     }
 

@@ -191,10 +191,12 @@ impl Loads {
 
     /// Excess pore pressure at a point in `soil` [kPa]: what the soil has
     /// not yet taken of the loads and of the weight of the soils above
-    /// it. Zero at and above the phreatic line, and without water.
+    /// it. Zero at and above the phreatic line, and without water. In a
+    /// soil with a pore pressure field only the loads count: the field
+    /// has the weight of the soil in it.
     pub fn excess(&self, geometry: &Geometry, water: Option<&Water>, soil: usize, x: f64, y: f64) -> Result<f64, Error> {
         let Some(water) = water else { return Ok(0.0) };
-        if self.is_empty() || water.field_covers(soil) {
+        if self.is_empty() {
             return Ok(0.0);
         }
         let level = water.level(x)?;
@@ -214,8 +216,10 @@ impl Loads {
                 u += part * l.stress(x, y);
             }
         }
+        // A pore pressure field is the pore pressure under the weight of
+        // the soil already; it knows nothing of the loads above.
         let entries: Vec<&SoilConsolidation> = self.consolidation.iter().filter(|c| c.soil == soil && c.degree < 100.0).collect();
-        if !entries.is_empty() {
+        if !entries.is_empty() && !water.field_covers(soil) {
             for part in geometry.column(x) {
                 let (lo, hi) = (part.y_bot.max(y), part.y_top);
                 if hi <= lo {

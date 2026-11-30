@@ -44,3 +44,31 @@ xc = { min = 4.0, max = 20.0, n = 17 }
 yc = { min = 3.0, max = 15.0, n = 13 }
 tangent = { min = -10.0, max = -1.0, n = 10 }
 move_grid = true
+
+# The search above is the grid search of Bishop. The other methods have
+# their own search, as in a plain case (docs/guide/case-file.md):
+#
+#   [settings]
+#   method = "uplift_van"       # with [uplift_van_search]
+#   method = "spencer"          # with [spencer_search]
+#
+# Loads that are not in the settlement case act on every stage. They do
+# not settle the soil. A line load stands on the settled surface, so it
+# has no y. Degrees of consolidation are per soil of the settlement case.
+#
+#   [[load]]
+#   x_start = -2.0
+#   x_end = 2.0
+#   q = 13.0
+#   spread = 30.0
+#   consolidation = { peat = 0.0, clay = 0.0 }
+#
+#   [[line_load]]
+#   x = 0.0
+#   force = 50.0
+#
+# Lines no slip plane may cross, and zones for the two ends of the slip
+# plane ([settings] entry_zone and exit_zone). They do not settle.
+#
+#   [[forbidden_line]]
+#   points = [[9.0, 0.5], [9.0, -6.0]]

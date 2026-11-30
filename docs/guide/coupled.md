@@ -86,9 +86,39 @@ All keys are optional, and so is the table.
 
 Stages at the end of every ramp and after every load that is placed at once are added to `times`.
 
-### [settings] and [search]
+### [settings] and the search
 
-As in a [plain case file](case-file.md#settings). A coupled run needs `[search]`; one grid is used for all stages.
+As in a [plain case file](case-file.md#settings). A coupled run needs a search, and the same search is used for all stages:
+
+| `settings.method` | Search |
+| --- | --- |
+| `"bishop"` (default) | `[search]`, the grid of centres and tangent lines |
+| `"uplift_van"` | `[uplift_van_search]` |
+| `"spencer"` | `[spencer_search]` |
+
+The search areas are in coordinates that do not settle. Give them room for the settlement of the last stage. `entry_zone` and `exit_zone` of `[settings]` work as in a plain case.
+
+### [[load]], [[line_load]] and [[forbidden_line]]
+
+Loads that are not in the settlement case, such as traffic, and lines no slip plane may cross. They act on every stage and do not settle the soil.
+
+```toml
+[[load]]
+x_start = -2.0
+x_end = 2.0
+q = 13.0
+spread = 30.0
+consolidation = { peat = 0.0, clay = 0.0 }   # per soil of the settlement case, or the fill
+
+[[line_load]]            # on the settled surface at x: no y
+x = 0.0
+force = 50.0
+
+[[forbidden_line]]
+points = [[9.0, 0.5], [9.0, -6.0]]
+```
+
+The keys are those of a [plain case](case-file.md#loads-consolidation-and-forbidden-lines), except that a line load has no `y`. In a soil that is not consolidated under a load, the stress of the load is added to the pore pressure of the settlement run. With `su_stress = "settlement"` the undrained strength does not depend on the stress of the slices, so the degree matters for drained soil and for `su_stress = "slices"` only.
 
 ### In the settlement case
 
@@ -108,8 +138,8 @@ As in a [plain case file](case-file.md#settings). A coupled run needs `[search]`
 | `state` | `time` (a time asked for), `ramp_end` or `after_load` |
 | `load_step_day` | for the last two: the time the load was complete or was placed |
 | `factor_of_safety` | lowest factor of safety of the stage; empty when no circle of the grid could be computed |
-| `xc`, `yc`, `r` | its circle |
-| `factor_of_safety_other` | factor of safety of that circle with the other choice of `su_stress` |
+| `xc`, `yc`, `r` | its circle; empty for Uplift-Van and Spencer, whose slip plane is in the files of the stage |
+| `factor_of_safety_other` | factor of safety of that slip plane with the other choice of `su_stress` |
 | `on_edge` | the lowest value lies on the edge of the grid |
 | `max_settlement_m`, `x_max_settlement` | largest settlement of the original surface and where |
 | `stress_difference_kPa`, `x_stress`, `y_stress` | largest difference in total vertical stress, stability minus settlement, at the cells of the settlement run, and where |

@@ -60,7 +60,8 @@ Asking a stage without a slip plane for its slices raises `RuntimeError`.
 | `times` | time of every stage in days |
 | `fs`, `fs_other` | factor of safety per stage, and with the other choice of `su_stress`; NaN where no circle could be computed |
 | `moments` | per stage `"time"`, `"ramp_end"` or `"after_load"` |
-| `circles` | the critical circle per stage, shape (n, 3): `xc`, `yc`, `r` |
+| `method` | `"bishop"`, `"uplift_van"` or `"spencer"` |
+| `circles` | the critical circle per stage, shape (n, 3): `xc`, `yc`, `r`; NaN for the other methods than Bishop, whose slip plane is in `stage(i).slip_plane` |
 | `max_settlement` | largest settlement of the surface per stage in m |
 | `xs` | the verticals of the settlement run |
 | `stage(i)` | stage `i` as a `StageResult`, with its settled cross-section |

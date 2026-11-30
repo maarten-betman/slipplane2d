@@ -63,15 +63,15 @@ struct StageIn {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct UniformLoadIn {
-    x_start: f64,
-    x_end: f64,
-    q: f64,
+pub(crate) struct UniformLoadIn {
+    pub(crate) x_start: f64,
+    pub(crate) x_end: f64,
+    pub(crate) q: f64,
     #[serde(default)]
-    spread: f64,
+    pub(crate) spread: f64,
     /// soil name -> degree of consolidation in per cent
     #[serde(default)]
-    consolidation: BTreeMap<String, f64>,
+    pub(crate) consolidation: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -99,8 +99,8 @@ struct ConsolidationIn {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ForbiddenLineIn {
-    points: Vec<Point>,
+pub(crate) struct ForbiddenLineIn {
+    pub(crate) points: Vec<Point>,
 }
 
 /// One slip plane of two circles: the two centres and the tangent line.
@@ -139,7 +139,7 @@ struct CentreIn {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct UpliftVanSearchIn {
+pub(crate) struct UpliftVanSearchIn {
     left: CentreIn,
     right: CentreIn,
     tangent: IntervalIn,
@@ -174,7 +174,7 @@ fn default_generations() -> usize {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SpencerSearchIn {
+pub(crate) struct SpencerSearchIn {
     point: Vec<SearchPointIn>,
     #[serde(default)]
     seed: u64,
@@ -439,6 +439,32 @@ impl SettingsIn {
             return Err(invalid("min_base_angle and min_thrust_inside are constraints of Spencer; the method is another".into()));
         }
         Ok((settings, method))
+    }
+}
+
+impl SpencerSearchIn {
+    pub(crate) fn checked(&self) -> Result<(SpencerArea, Optimiser), CliError> {
+        let area = SpencerArea { points: self.point.iter().map(|p| SearchPoint { from: p.from, to: p.to }).collect() };
+        area.validate()?;
+        let optimiser = Optimiser { seed: self.seed, population: self.population, generations: self.generations };
+        optimiser.validate()?;
+        Ok((area, optimiser))
+    }
+}
+
+impl UpliftVanSearchIn {
+    pub(crate) fn checked(&self) -> Result<(UpliftVanArea, Optimiser), CliError> {
+        let area = UpliftVanArea {
+            xl: self.left.x.into(),
+            yl: self.left.y.into(),
+            xr: self.right.x.into(),
+            yr: self.right.y.into(),
+            tangent: self.tangent.into(),
+        };
+        area.validate()?;
+        let optimiser = Optimiser { seed: self.seed, population: self.population, generations: self.generations };
+        optimiser.validate()?;
+        Ok((area, optimiser))
     }
 }
 
@@ -834,10 +860,7 @@ impl Case {
             if method != Method::Spencer {
                 return Err(invalid("[spencer_search] needs method = \"spencer\"".into()));
             }
-            let area = SpencerArea { points: s.point.iter().map(|p| SearchPoint { from: p.from, to: p.to }).collect() };
-            area.validate()?;
-            let optimiser = Optimiser { seed: s.seed, population: s.population, generations: s.generations };
-            optimiser.validate()?;
+            let (area, optimiser) = s.checked()?;
             Task::SpencerSearch(area, optimiser)
         } else if let Some(u) = file.uplift_van {
             if method != Method::UpliftVan {
@@ -850,16 +873,7 @@ impl Case {
             if method != Method::UpliftVan {
                 return Err(invalid("[uplift_van_search] needs method = \"uplift_van\"".into()));
             }
-            let area = UpliftVanArea {
-                xl: s.left.x.into(),
-                yl: s.left.y.into(),
-                xr: s.right.x.into(),
-                yr: s.right.y.into(),
-                tangent: s.tangent.into(),
-            };
-            area.validate()?;
-            let optimiser = Optimiser { seed: s.seed, population: s.population, generations: s.generations };
-            optimiser.validate()?;
+            let (area, optimiser) = s.checked()?;
             Task::UpliftVanSearch(area, optimiser)
         } else {
             return Err(invalid("the case does not say what to compute".into()));
