@@ -1,0 +1,37 @@
+# Coupling file of the marine reclamation example: what the stability
+# calculation needs on top of settlement.toml.
+#
+#   slipplane coupled examples/marine-reclamation/settlement.toml examples/marine-reclamation/coupling.toml
+#
+# Soil parameters are illustrative, not site data.
+
+[fill]
+name = "fill"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[soil]]
+name = "upper marine clay"
+strength = { model = "shansep", s = 0.25, m = 0.8 }
+
+[[soil]]
+name = "lower marine clay"
+strength = { model = "shansep", s = 0.25, m = 0.8 }
+
+[coupling]
+su_stress = "settlement"    # the strength comes from the cells of the settlement run
+max_spacing = 2.5
+x_min = -60.0               # the reclamation goes on to the left; the stability model needs the slope only
+x_max = 130.0
+
+[settings]
+max_slice_width = 1.0
+direction = "right"         # the slope faces the sea, at the right
+min_depth = 2.0             # no slides in the skin of the fill
+
+[search]
+xc = { min = 0.0, max = 100.0, n = 21 }
+yc = { min = -4.0, max = 40.0, n = 23 }
+tangent = { min = -19.0, max = -7.5, n = 12 }
+move_grid = true

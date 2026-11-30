@@ -11,7 +11,8 @@
 //!
 //! - **Geometry.** Every layer boundary moves down with its material
 //!   point; between the verticals the boundaries are straight lines. The
-//!   fill is drawn on the settled surface with the height `q / gamma_unsat`.
+//!   fill is drawn on the settled surface with the height `q / gamma_unsat`
+//!   (fill placed in water: with its submerged weight, see `fill_height`).
 //! - **Unit weights.** The solids stay and the expelled water leaves: a
 //!   piece of a layer whose area went from `A0` to `A` gets
 //!   `gamma_unsat * r` and `gamma_sat * r - GAMMA_W * (r - 1)` with
@@ -525,6 +526,25 @@ fn layer_cells(n_layers: usize, v: &VerticalState) -> Result<Vec<(f64, usize)>, 
     Ok(out)
 }
 
+/// Height of the fill that a load stands for [m], on a surface that lay
+/// `water` below the water table before it settled (negative or zero: at
+/// or above it). Fill placed in water is in the settlement case as a load
+/// of its submerged weight, so up to the original water depth a metre of
+/// fill is `gamma_sat - GAMMA_W` of load, and above it `gamma_unsat`.
+/// The original depth, not the settled one: fill placed above water that
+/// settles below it keeps its `gamma_unsat` in the load (the settlement
+/// run takes the relief off separately). Below `TOL_GAP` there is no fill.
+pub fn fill_height(load: f64, water: f64, fill: &FillSoil) -> f64 {
+    let submerged = fill.gamma_sat - GAMMA_W;
+    let height = if water > 0.0 && submerged > 0.0 {
+        let wet = (load / submerged).min(water);
+        wet + (load - wet * submerged) / fill.gamma_unsat
+    } else {
+        load / fill.gamma_unsat
+    };
+    if height < TOL_GAP { 0.0 } else { height }
+}
+
 /// `bands[k]` is the number of bands of layer `k`.
 fn column(section: &Section, coupling: &Coupling, shift: &[f64], bands: &[usize], v: &VerticalState) -> Result<Column, Error> {
     let n_layers = section.layers.len();
@@ -603,7 +623,7 @@ fn column(section: &Section, coupling: &Coupling, shift: &[f64], bands: &[usize]
     Ok(Column {
         x: v.x,
         top,
-        fill: if v.load / coupling.fill.gamma_unsat < TOL_GAP { 0.0 } else { v.load / coupling.fill.gamma_unsat },
+        fill: fill_height(v.load, level - v.surface, &coupling.fill),
         base,
         h0,
         h,

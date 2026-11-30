@@ -32,7 +32,13 @@ A load that starts or ends with a value, such as a uniform strip, has a vertical
 
 The base of a vertical does not move. The thickness of a cell is its original thickness times \( \exp(-\varepsilon) \) with natural strain, or \( (1 - \varepsilon) \) with linear strain, \( \varepsilon \) being the strain of the cell. Adding the cells from the base up gives the elevation of every layer boundary and of the surface.
 
-The fill stands on the settled surface. Its height is the load divided by the unsaturated unit weight of the fill, which is the height isotache1d itself assumes when fill settles below the water table. All loads are drawn as the one fill of the coupling file. A load of the settlement case that is fill (`fill = { ... }`) must have the unit weights of that fill; a load without `fill` is drawn as if it were.
+The fill stands on the settled surface. Its height is the load divided by the unsaturated unit weight of the fill, which is the height isotache1d itself assumes when fill settles below the water table.
+
+Where the surface lies under water at the start, fill is placed in water. isotache1d has no free water, so such fill is in the settlement case as a load of its submerged weight, without `fill` (see the [reclamation example](https://maarten-betman.github.io/isotache1d/examples/reclamation/) of isotache1d). The stage reads the load that way: with \( d \) the depth of water above the original surface, the height of a load \( q \) is
+
+\[ h = \min\left(\frac{q}{\gamma_{sat} - \gamma_w},\, d\right) + \frac{q - (\gamma_{sat} - \gamma_w) \min\left(q / (\gamma_{sat} - \gamma_w),\, d\right)}{\gamma_{unsat}} \]
+
+so the first \( d \) metres of fill weigh \( \gamma_{sat} - \gamma_w \) per metre and the rest \( \gamma_{unsat} \). The depth \( d \) is that of the original surface, not of the settled one: fill placed above water that settles below it keeps \( \gamma_{unsat} \) in the load, and isotache1d takes the relief off separately. A test holds the height and the total stress of both models on a seabed 4 m under water (`fill_placed_in_water_has_its_submerged_weight`). All loads are drawn as the one fill of the coupling file. A load of the settlement case that is fill (`fill = { ... }`) must have the unit weights of that fill; a load without `fill` is drawn as if it were.
 
 ## Unit weights
 

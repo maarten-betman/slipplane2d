@@ -115,7 +115,8 @@ This page lists what the package does not do, per part. What is planned is in [`
 - Without `submergence = true` in the settlement case, fill that has settled below the water table keeps its full weight there and loses it here.
 - The stability model has the layers of the settlement case and the fill only. A sand layer below the base of the settlement model, or soil beside it, cannot be added, and a slip circle cannot go below that base.
 - All loads are drawn as one fill with one unit weight and one strength. A load that is not soil (a surcharge) is drawn as fill too. Fill that is dug away below what was placed is refused.
-- A design level for the top of the fill that is kept by adding fill is not supported: the fill has the height of the load.
+- A design level for the top of the fill that is kept by adding fill is not supported: the fill has the height of the load. The [marine reclamation example](../examples/marine-reclamation.md) fits the thickness of the fill to the settlement with a script.
+- Fill placed in water must be in the settlement case as a load of its submerged weight up to the water level. A stage that is being placed or trimmed across the water level is drawn right only when the part in water is placed first and removed last.
 - Between two verticals boundaries are straight and values linear. A layer that ends between two verticals takes, in its last wedge, values that are interpolated with the cells of another layer.
 - The state at a time that is asked for is interpolated between two time steps of the settlement run. The states at the end of a ramp and after a load placed at once are not. "After" a load is one time step (`dt0`) later, not fully undrained.
 - One search for all stages, in coordinates that do not settle. A stage on level ground has no meaningful slip plane.

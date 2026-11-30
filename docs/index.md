@@ -78,6 +78,7 @@ while the soil consolidates. The figure is drawn by
 | Run the example from Python | [First run with Python](getting-started/python.md) |
 | See worked cases | [Examples](examples/index.md) |
 | Follow settlement, strength gain and stability of a staged embankment | [Staged construction](examples/staged-construction.md) |
+| Follow a reclamation in water: sprayed fill, drains, a surcharge and a trimmed slope | [Marine reclamation](examples/marine-reclamation.md) |
 | Write your own case | [Case file reference](guide/case-file.md) |
 | Look up a command or an output file | [Command line](guide/cli.md), [Python API](guide/python-api.md) |
 | Follow stability during construction | [Coupled run with isotache1d](guide/coupled.md) |
