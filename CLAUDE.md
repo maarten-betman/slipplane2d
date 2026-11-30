@@ -168,8 +168,8 @@ Cargo workspace, as isotache1d.
   embankment in three lifts) and `coupling.toml`, with every key
   commented; a CLI test holds its factors of safety
 - `examples/staged-construction/`: settlement, strength gain and
-  stability of an embankment in three lifts, with and without waiting
-  periods: `settlement.toml`, `coupling.toml` and `run.py`, which needs
+  stability of an embankment built as a working platform, drains
+  installed from it and three lifts, with and without waiting periods: `settlement.toml`, `coupling.toml` and `run.py`, which needs
   the Python packages of both models, draws the three
   `docs/assets/figures/staged_construction*.png` and prints the numbers
   of `docs/examples/staged-construction.md`; a CLI test holds its

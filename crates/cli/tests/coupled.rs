@@ -267,31 +267,35 @@ fn ballina_stays_stable_through_construction() {
 }
 
 /// The staged construction example (`examples/staged-construction`,
-/// `docs/examples/staged-construction.md`): with its waiting periods the
-/// factor of safety is lowest when a lift is complete and stays above 1.1;
-/// the same three lifts without waiting come below 1.
+/// `docs/examples/staged-construction.md`): a working platform, drains
+/// installed from it at day 30, and three lifts. With its waiting periods
+/// the factor of safety is lowest when a lift is complete and stays above
+/// 1.1; the same three lifts without waiting come below 1.
 #[test]
 fn staged_construction_example_holds_its_numbers() {
     let settlement = text("examples/staged-construction/settlement.toml");
     let coupling = text("examples/staged-construction/coupling.toml");
+    assert!(settlement.contains("t_install = 30.0"));
     let res = CoupledCase::from_toml(&settlement, &coupling).unwrap().run().unwrap();
     let at = |t: f64| res.stages.iter().find(|s| s.t == t).unwrap().fs().unwrap();
-    for (t, fs) in [(30.0, 1.140), (149.0, 1.659), (180.0, 1.142), (299.0, 1.379), (330.0, 1.174), (10000.0, 1.351)] {
+    for (t, fs) in
+        [(10.0, 1.537), (70.0, 1.105), (189.0, 1.494), (220.0, 1.182), (339.0, 1.361), (370.0, 1.209), (10000.0, 1.349)]
+    {
         assert!((at(t) - fs).abs() < 2e-3, "t = {t}: {} against {fs}", at(t));
     }
     let lowest = res.stages.iter().map(|s| s.fs().unwrap()).fold(f64::INFINITY, f64::min);
-    assert!((lowest - 1.140).abs() < 2e-3, "{lowest}");
+    assert!((lowest - 1.105).abs() < 2e-3, "{lowest}");
     // without waiting: the lifts follow each other, as run.py does
     let mut fast = settlement.clone();
     for (old, new) in [
-        ("time = 150.0\nt_end = 180.0", "time = 30.0\nt_end = 60.0"),
-        ("time = 300.0\nt_end = 330.0", "time = 60.0\nt_end = 90.0"),
+        ("time = 190.0\nt_end = 220.0", "time = 70.0\nt_end = 100.0"),
+        ("time = 340.0\nt_end = 370.0", "time = 100.0\nt_end = 130.0"),
     ] {
         assert!(fast.contains(old));
         fast = fast.replace(old, new);
     }
     let fast = fast[..fast.find("times = [").unwrap()].to_string() + "times = [400.0]\n";
     let res = CoupledCase::from_toml(&fast, &coupling).unwrap().run().unwrap();
-    let end = res.stages.iter().find(|s| s.t == 90.0).unwrap().fs().unwrap();
-    assert!((end - 0.949).abs() < 2e-3 && end < 1.0, "{end}");
+    let end = res.stages.iter().find(|s| s.t == 130.0).unwrap().fs().unwrap();
+    assert!((end - 0.985).abs() < 2e-3 && end < 1.0, "{end}");
 }
