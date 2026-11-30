@@ -8,7 +8,7 @@ marked **ASK**.
 
 ## Current state
 
-Done: WP0 to WP4.
+Done: WP0 to WP5.
 
 - WP0: workspace with `crates/core` (`slipplane2d`) and `crates/cli`
   (binary `slipplane`, a stub until WP5), the error type, CI
@@ -42,7 +42,14 @@ Done: WP0 to WP4.
   see `benchmarks/README.md`. Taylor's table and the ACADS report were
   not opened themselves; the benchmark page says what was.
 
-Next: WP5 (case file and command line program).
+- WP5: the TOML case file, `slipplane run` and `check`, the CSV output
+  files, `scripts/plot.py`, the example `examples/embankment.toml`
+  (IO1, IO2, IO4). The ACADS cases are case files in `validation/acads`.
+  Two parts of Q3 were pulled forward from WP10 because the example
+  needed them: minimum depth and minimum length of a slip plane.
+
+Next: WP6 (the four changes in isotache1d, section 4.5 of the
+requirements), then WP7 (coupling). WP8 to WP10 do not depend on them.
 
 Notes for later work packages:
 
@@ -50,6 +57,9 @@ Notes for later work packages:
   factor of safety counts, where D-Stability takes the largest body. In
   WP12 expect differences from D-Stability on cases with a ditch or a
   steep toe, and report them as such.
+- The case file has one stage and no fields (W4, S8): fields come from a
+  coupled run (WP7), stages with WP10. Output is CSV only; JSON (IO2 says
+  "CSV or JSON") was not needed yet.
 - The moving grid can stop in a local minimum (see the test
   `the_grid_moves_to_the_minimum`). D-Stability's rule is the same.
 - D-Stability adds a resisting moment from the end sections for undrained

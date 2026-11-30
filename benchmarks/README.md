@@ -25,14 +25,16 @@ Giam and Donald (1989), "Example problems for testing soil slope stability progr
 - GeoStudio, "Slope Stability Verification Manual" (SLOPE/W), sections 2.1 and 2.3
 - Rocscience, "Slope Stability Verification, 2D Extruded Verification" (Slide), problems 1 and 3
 
+The two problems are case files in `validation/acads/`, with the published values and the accepted range in `reference.csv`; `slipplane run validation/acads/1a.toml` reproduces the number below.
+
 | Problem | Referee | Bishop, Slide | Bishop, SLOPE/W | Package (Bishop, grid search) | Accepted | Test |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1(a) homogeneous slope | 1.00 | 0.987 | 0.993 | 0.985 | 0.982 to 1.005 | `acads_1a_homogeneous_slope` |
+| 1(a) homogeneous slope | 1.00 | 0.987 | 0.993 | 0.985 | 0.982 to 1.005 | `acads_1a_homogeneous_slope`, `acads_cases_against_their_reference_file` |
 | 1(c) three soils | 1.39 | 1.405 | 1.413 | 1.403 | 1.38 to 1.41 | `acads_1c_three_layers` |
 
 The package is 0.002 below the lower of the two other Bishop results in both problems. Its grid is finer (0.5 m between centres, 0.25 m between tangent lines) than the searches described in the manuals.
 
-Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (weak seam) and the Talbingo dam are non-circular and wait for Spencer (work package 8); 3 and 4 (pore pressure, external load) follow with work packages 5 and 10.
+Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (weak seam) and the Talbingo dam are non-circular and wait for Spencer (work package 8); 3 and 4 (pore pressure, external load) follow with work package 10.
 
 ## Not reproduced
 

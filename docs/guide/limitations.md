@@ -4,8 +4,15 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search works, from Rust only. There is no case file, no command line program and no Python package yet.
+- Bishop on circles with a grid search works, from a case file and from Rust. There is no Python package yet.
 - Uplift-Van, Spencer, loads, stages, the coupling with isotache1d and Monte Carlo follow.
+
+## Case file
+
+- One stage per case. Fill, berms and excavations in steps need one case each for now, and the yield stress is not carried from one to the next.
+- Pore pressure, yield stress and `su` from a field on verticals cannot be given in a case file; they are for the coupled run.
+- Water lines must span the whole model.
+- Output is CSV. There is no JSON output.
 
 ## Geometry
 
@@ -44,3 +51,5 @@ The package is under construction. This page lists what the parts that exist do 
 - The moving grid can stop in a local minimum. Cover the area with the grid itself.
 - The resisting moment of the end sections of a slide of limited length, which D-Stability can add for undrained soil, is not included.
 - No tension crack, no earthquake load, no reinforcement.
+- In soil without cohesion a search ends on a slip plane of no depth unless `min_depth` is given.
+- Entry and exit zones and forbidden lines are not built yet.

@@ -50,11 +50,31 @@ pub struct Settings {
     pub max_slice_width: f64,
     /// Slip planes that slide the other way are rejected.
     pub direction: Direction,
+    /// Smallest depth of a slip plane [m]: the height of its highest
+    /// slice, from the middle of the base to the surface. Shallower slip
+    /// planes are rejected. 0: no check.
+    pub min_depth: f64,
+    /// Smallest length of a slip plane along its base [m]. 0: no check.
+    pub min_length: f64,
+}
+
+impl Settings {
+    pub fn validate(&self) -> Result<(), Error> {
+        require(positive(self.max_slice_width), || {
+            format!("the maximum slice width must be positive, got {}", self.max_slice_width)
+        })?;
+        require(self.min_depth.is_finite() && self.min_depth >= 0.0, || {
+            format!("the minimum depth must be zero or more, got {}", self.min_depth)
+        })?;
+        require(self.min_length.is_finite() && self.min_length >= 0.0, || {
+            format!("the minimum length must be zero or more, got {}", self.min_length)
+        })
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { max_slice_width: 0.5, direction: Direction::Both }
+        Settings { max_slice_width: 0.5, direction: Direction::Both, min_depth: 0.0, min_length: 0.0 }
     }
 }
 
@@ -141,7 +161,14 @@ fn bishop_body(
     body: (f64, f64),
     settings: &Settings,
 ) -> Result<BishopResult, Error> {
+    settings.validate()?;
     let s = slices_of_body(stage.geometry, plane, body, stage.water, settings.max_slice_width, &[])?;
+    if settings.min_depth > 0.0 && s.iter().all(|slice| slice.top_mid - slice.base_mid < settings.min_depth) {
+        return Err(Error::Rejected(Reject::TooShallow));
+    }
+    if settings.min_length > 0.0 && s.iter().map(|slice| slice.base_length).sum::<f64>() < settings.min_length {
+        return Err(Error::Rejected(Reject::TooShort));
+    }
     let mut strengths = Vec::with_capacity(s.len());
     for slice in &s {
         strengths.push(base_strength(stage.geometry, stage.water, stage.state, slice)?);
@@ -245,6 +272,14 @@ pub struct BishopGrid {
     pub move_grid: bool,
 }
 
+impl BishopGrid {
+    pub fn validate(&self) -> Result<(), Error> {
+        self.xc.validate("centres in x")?;
+        self.yc.validate("centres in y")?;
+        self.tangent.validate("tangent lines")
+    }
+}
+
 /// One circle of the search: its factor of safety, or why it has none.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trial {
@@ -312,12 +347,8 @@ fn evaluate(stage: &Stage, grid: &BishopGrid, settings: &Settings, keys: &[Key])
 /// computed once more for its slices. Of equal factors of safety the first
 /// in the order of `SearchResult::trials` wins.
 pub fn bishop_search(stage: &Stage, grid: &BishopGrid, settings: &Settings) -> Result<SearchResult, Error> {
-    grid.xc.validate("centres in x")?;
-    grid.yc.validate("centres in y")?;
-    grid.tangent.validate("tangent lines")?;
-    require(positive(settings.max_slice_width), || {
-        format!("the maximum slice width must be positive, got {}", settings.max_slice_width)
-    })?;
+    grid.validate()?;
+    settings.validate()?;
     let ranges = [grid.xc, grid.yc, grid.tangent];
     // index box of each range; it grows when the grid moves
     let mut lo = [0i64; 3];
@@ -361,7 +392,7 @@ pub fn bishop_search(stage: &Stage, grid: &BishopGrid, settings: &Settings) -> R
                 }
             }
             reasons.sort();
-            return Err(Error::InvalidInput(format!(
+            return Err(Error::NoSlipPlane(format!(
                 "the search has no slip circle that can be computed; all {} were rejected: {}",
                 done.len(),
                 reasons.join("; ")

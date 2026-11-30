@@ -1,0 +1,118 @@
+# Embankment on peat over soft clay over sand, after consolidation.
+#
+# The subsoil is that of the example of isotache1d (peat base dipping from
+# -2 m to -4 m). The fill is a soil here: 3 m high, crest 8 m wide, slopes
+# 1:2. Peat and clay are undrained (SHANSEP) below the water table, fill and
+# sand are drained. Soil parameters are illustrative, not site data.
+#
+# Units: m, kPa, kN/m3. x is horizontal, elevations are positive upwards.
+#
+# Run with:  cargo run --release -- run examples/embankment.toml
+
+# Layers from top to bottom under a surface, each with the polyline of its
+# base, as in an isotache1d case file. Polylines are [x, elevation] points.
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+
+[[soil]]
+name = "fill"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+# Drained: tau = c + sigma_n' tan(phi). Optional psi (dilatancy angle,
+# default phi) gives the strength of Davis (1968), as D-Stability's
+# "Mohr-Coulomb advanced".
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+# Undrained: su = s * sigma_v' * (sigma_y' / sigma_v')^m
+strength = { model = "shansep", s = 0.40, m = 0.85 }
+# Optional: another model at and above the phreatic line.
+strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "shansep", s = 0.25, m = 0.80 }
+# Other undrained models:
+#   { model = "su", su = 12.0, y_ref = -2.0, increase = 1.5 }   su at y_ref, plus kPa per metre below it
+#   { model = "su_table", table = [[10.0, 8.0], [50.0, 20.0]], m = 1.0 }   [sigma_v', su] points
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -8.0], [40.0, -8.0]]
+
+[[layer]]
+soil = "sand"
+base = [[-40.0, -12.0], [40.0, -12.0]]
+
+# Closed polygons, on top of or instead of the layers. The first point is
+# not repeated; the direction does not matter.
+[[polygon]]
+soil = "fill"
+points = [[-10.0, 0.0], [10.0, 0.0], [4.0, 3.0], [-4.0, 3.0]]
+
+[water]
+phreatic_level = -0.5       # or a line: phreatic = [[-40.0, -0.5], [40.0, -0.5]]
+# suction = false           # optional: negative pore pressure above the phreatic line
+# Optional: heads on reference lines, from the top down. Between two lines
+# the head is linear along the vertical; below the last it is constant.
+# [[water.reference_line]]
+# line = [[-40.0, -8.0], [40.0, -8.0]]
+# head = [[-40.0, 0.5], [40.0, 0.5]]     # or head_above and head_below
+
+# Yield stress. kind = "pop", "ocr" or "yield_stress". A point gives its
+# value to the whole polygon it lies in. Without state a soil is normally
+# consolidated. The POP is added to the effective vertical stress of this
+# case, fill included, and the pore pressure is hydrostatic: the case
+# stands for the long term, after consolidation under the fill.
+[state]
+kind = "pop"
+[[state.point]]
+x = -30.0
+y = -1.5
+value = 10.0
+[[state.point]]
+x = -30.0
+y = -6.0
+value = 10.0
+# Optional: values along lines, linear along the vertical between two lines.
+# [[state.line]]
+# line = [[-40.0, -1.0], [40.0, -1.0]]
+# value = [[-40.0, 15.0], [40.0, 15.0]]    # [x, value] points
+
+[settings]
+method = "bishop"           # the only method so far
+max_slice_width = 0.5       # m
+direction = "right"         # "left", "right" or "both"; the section is nearly symmetric, so look at one side
+# Without a minimum depth the search ends on a thin sliver of the sand
+# slope, with F = tan(phi) / tan(slope). Slip planes whose highest slice is
+# lower than this are skipped. min_length does the same for the length.
+min_depth = 2.0
+# min_length = 0.0
+
+# A grid of centres and tangent lines; every combination is one circle.
+# A range is { min, max, n } or one number.
+[search]
+xc = { min = 4.0, max = 20.0, n = 33 }
+yc = { min = 3.5, max = 15.5, n = 25 }
+tangent = { min = -8.0, max = -1.0, n = 15 }
+move_grid = true            # extend the grid while the minimum is on its edge
+
+# Instead of [search], one circle:
+# [circle]
+# xc = 10.0
+# yc = 8.0
+# r = 12.0

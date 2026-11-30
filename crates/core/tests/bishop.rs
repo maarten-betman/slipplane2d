@@ -365,7 +365,7 @@ fn the_safety_overview_holds_every_circle() {
     assert_eq!(bishop_search(&stage, &grid, &width(1.0)).unwrap(), r);
     // every circle here slides to the left: asking for the right leaves none
     let right = bishop_search(&stage, &grid, &Settings { direction: Direction::Right, ..width(1.0) });
-    assert!(matches!(right, Err(Error::InvalidInput(ref msg)) if msg.contains("slides the other way")), "{right:?}");
+    assert!(matches!(right, Err(Error::NoSlipPlane(ref msg)) if msg.contains("slides the other way")), "{right:?}");
 }
 
 #[test]
@@ -373,7 +373,7 @@ fn a_search_without_a_circle_says_why() {
     let g = one_soil(Soil::new("soil", 20.0, 20.0, Strength::mohr_coulomb(3.0, 19.6)), &ACADS);
     let grid = BishopGrid { xc: range(30.0, 40.0, 3), yc: range(80.0, 90.0, 3), tangent: range(40.0, 45.0, 2), move_grid: true };
     match bishop_search(&Stage::new(&g), &grid, &Settings::default()) {
-        Err(Error::InvalidInput(msg)) => {
+        Err(Error::NoSlipPlane(msg)) => {
             assert!(msg.contains("no slip circle that can be computed") && msg.contains("does not pass below the surface"), "{msg}")
         }
         other => panic!("{other:?}"),

@@ -1,0 +1,39 @@
+# ACADS problem 1(c): slope in three soils, no water.
+# Giam and Donald (1989). Geometry and parameters as restated in the
+# verification manuals of GeoStudio and Rocscience, see reference.csv and
+# benchmarks/README.md.
+
+[[soil]]
+name = "soil 1"
+gamma_unsat = 19.5
+gamma_sat = 19.5
+strength = { model = "mohr_coulomb", c = 0.0, phi = 38.0 }
+
+[[soil]]
+name = "soil 2"
+gamma_unsat = 19.5
+gamma_sat = 19.5
+strength = { model = "mohr_coulomb", c = 5.3, phi = 23.0 }
+
+[[soil]]
+name = "soil 3"
+gamma_unsat = 19.5
+gamma_sat = 19.5
+strength = { model = "mohr_coulomb", c = 7.2, phi = 20.0 }
+
+[[polygon]]
+soil = "soil 1"
+points = [[30.0, 25.0], [40.0, 27.0], [50.0, 29.0], [54.0, 31.0], [70.0, 31.0], [70.0, 35.0], [50.0, 35.0]]
+
+[[polygon]]
+soil = "soil 2"
+points = [[40.0, 27.0], [52.0, 24.0], [70.0, 24.0], [70.0, 31.0], [54.0, 31.0], [50.0, 29.0]]
+
+[[polygon]]
+soil = "soil 3"
+points = [[20.0, 20.0], [70.0, 20.0], [70.0, 24.0], [52.0, 24.0], [40.0, 27.0], [30.0, 25.0], [20.0, 25.0]]
+
+[search]
+xc = { min = 20.0, max = 50.0, n = 61 }
+yc = { min = 36.0, max = 66.0, n = 61 }
+tangent = { min = 20.0, max = 26.0, n = 25 }

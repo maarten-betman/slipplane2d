@@ -5,10 +5,18 @@ of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
 check on the settled geometry, the pore pressure and the undrained shear
 strength that the settlement model computed, at every load stage.
 
-**Status: under construction.** Geometry, water, strength models and
-Bishop's method with a grid search are built and tested (work packages 0 to
-4 of the plan). They can be used from Rust; the case file, the command line
-program and the Python package are not there yet.
+**Status: under construction.** Bishop's method with a grid search works
+from a TOML case file, with Mohr-Coulomb, SHANSEP and Su table strength and
+pore pressure from head lines (work packages 0 to 5 of the plan). Uplift-Van,
+Spencer, stages, loads, the coupling with isotache1d and the Python package
+are not there yet.
+
+```
+cargo run --release -- run examples/embankment.toml
+python3 scripts/plot.py out embankment.png
+```
+
+![Example: embankment on peat and clay with its critical slip circle](docs/assets/figures/embankment.png)
 
 Planned:
 
@@ -32,6 +40,7 @@ interface.
   of the coupling with isotache1d, and the validation plan
 - [`PLAN.md`](PLAN.md): work packages and open decisions
 - [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
+- [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file, the commands and the output files
 - [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
 - [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress

@@ -18,6 +18,10 @@ pub enum Reject {
     /// with an end above or below it, or a circle so deep that its lower
     /// half ends inside the soil.
     EndsNotOnSurface,
+    /// The highest slice is lower than the minimum depth asked for.
+    TooShallow,
+    /// The slip plane is shorter than the minimum length asked for.
+    TooShort,
     /// The body slides the other way than the direction asked for.
     WrongDirection,
     /// The driving moment is zero: nothing makes the body slide.
@@ -33,6 +37,8 @@ impl fmt::Display for Reject {
             Reject::LeavesModel => "it leaves the model through a side or the base",
             Reject::CutsSurface => "it crosses the surface more than twice",
             Reject::EndsNotOnSurface => "it does not start and end on the surface",
+            Reject::TooShallow => "it is shallower than the minimum depth",
+            Reject::TooShort => "it is shorter than the minimum length",
             Reject::WrongDirection => "the body slides the other way than asked for",
             Reject::NoDrivingMoment => "there is no driving moment",
             Reject::NoConvergence => "the factor of safety did not converge",
@@ -47,6 +53,9 @@ pub enum Error {
     InvalidInput(String),
     /// The slip plane cannot be computed on this geometry.
     Rejected(Reject),
+    /// A search ended without a slip plane that could be computed. The
+    /// input is valid; the message says why the slip planes were rejected.
+    NoSlipPlane(String),
 }
 
 impl fmt::Display for Error {
@@ -54,6 +63,7 @@ impl fmt::Display for Error {
         match self {
             Error::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
             Error::Rejected(why) => write!(f, "slip plane rejected: {why}"),
+            Error::NoSlipPlane(msg) => write!(f, "no slip plane: {msg}"),
         }
     }
 }

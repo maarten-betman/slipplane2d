@@ -414,9 +414,11 @@ fn search_grid_rules() {
     let bad_width = Settings { max_slice_width: 0.0, ..Settings::default() };
     let r = bishop_search(&Stage::new(&g), &BishopGrid { xc: ok, yc: ok, tangent: ok, move_grid: false }, &bad_width);
     assert!(invalid(r).contains("slice width"));
-    // one value is a range of its own
+    // one value is a range of its own: the grid is accepted (its circles
+    // lie above this ground, which is a result and not a bad grid)
     let one = Range { min: 15.0, max: 15.0, n: 1 };
-    assert!(!grid(one, ok, ok).contains("centres in x"));
+    let r = bishop_search(&Stage::new(&g), &BishopGrid { xc: one, yc: ok, tangent: ok, move_grid: false }, &Settings::default());
+    assert!(matches!(r, Err(Error::NoSlipPlane(_))), "{r:?}");
 }
 
 #[test]
@@ -426,4 +428,26 @@ fn bishop_circle_rules() {
     assert!(invalid(bishop(&Stage::new(&g), Circle { xc: 20.0, yc: 13.0, r: -1.0 }, &Settings::default())).contains("radius"));
     let bad = Settings { max_slice_width: f64::NAN, ..Settings::default() };
     assert!(invalid(bishop(&Stage::new(&g), Circle { xc: 20.0, yc: 13.0, r: 5.0 }, &bad)).contains("slice width"));
+}
+
+#[test]
+fn minimum_depth_and_length() {
+    use slipplane2d::{bishop, Circle, Settings, Stage};
+    // a slope, so that the circle has a driving moment
+    let g = Geometry::new(
+        vec![soil("clay")],
+        vec![Polygon::new(0, &[(0.0, 0.0), (40.0, 0.0), (40.0, 10.0), (25.0, 10.0), (15.0, 5.0), (0.0, 5.0)])],
+    )
+    .unwrap();
+    let circle = Circle { xc: 17.0, yc: 16.0, r: 12.0 };
+    let with = |min_depth: f64, min_length: f64| bishop(&Stage::new(&g), circle, &Settings { min_depth, min_length, ..Settings::default() });
+    let free = with(0.0, 0.0).unwrap();
+    let depth = free.slices.iter().map(|s| s.slice.top_mid - s.slice.base_mid).fold(0.0, f64::max);
+    let length: f64 = free.slices.iter().map(|s| s.slice.base_length).sum();
+    // just inside the limits: the same result, bit for bit
+    assert_eq!(with(depth - 1e-9, length - 1e-9).unwrap(), free);
+    assert_eq!(with(depth + 1e-9, 0.0), Err(Error::Rejected(Reject::TooShallow)));
+    assert_eq!(with(0.0, length + 1e-9), Err(Error::Rejected(Reject::TooShort)));
+    assert!(invalid(with(-1.0, 0.0)).contains("minimum depth"));
+    assert!(invalid(with(0.0, f64::NAN)).contains("minimum length"));
 }

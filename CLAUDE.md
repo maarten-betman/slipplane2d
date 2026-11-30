@@ -10,17 +10,21 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP4 are done (workspace, geometry, slices, water,
-strength, Bishop with the grid search). No case file and no command line program yet; see "Current state" in `PLAN.md`.
+**Status:** WP0 to WP5 are done: geometry, slices, water, strength, Bishop
+with the grid search, the case file and the command line program. See
+"Current state" in `PLAN.md`.
 
 ## Commands
 
 ```
 cargo test --release                              # must pass before and after every change
+cargo run --release -- run examples/embankment.toml   # example case: result on screen + CSV files in out/
+cargo run --release -- check <case.toml>          # validate a case file without computing
 cargo clippy --workspace --all-targets -- -D warnings
-```
 
-The binary `slipplane` has no commands yet (WP5).
+python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
+python3 validation/bishop-reference/reference.py  # rewrite reference.csv (pure Python, under 10 s)
+```
 
 ## Layout
 
@@ -39,7 +43,7 @@ Cargo workspace, as isotache1d.
     stage (`State`), strength at the base of a slice (`base_strength`)
   - `src/water.rs`    phreatic line, reference lines with heads, free
     water, `Field` on verticals and pore pressure from it
-  - `src/error.rs`    `Error::{InvalidInput, Rejected}`, the reasons to
+  - `src/error.rs`    `Error::{InvalidInput, Rejected, NoSlipPlane}`, the reasons to
     reject a slip plane (`Reject`) and the validation helpers
   - `tests/`          geometry and slices against plane geometry and hand
     calculations (`geometry.rs`, `slices.rs`), heads, fields and free water
@@ -47,16 +51,28 @@ Cargo workspace, as isotache1d.
     model against its formula (`strength.rs`), Bishop against closed
     forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
-- `crates/cli` (`slipplane-cli`, binary `slipplane`): a stub until WP5;
-  serde, toml and clap will live here
+- `crates/cli` (`slipplane-cli`, binary `slipplane`): serde, toml and clap
+  live here
+  - `src/input.rs`    TOML schema, converted to core types (`Case`)
+  - `src/output.rs`   the summary on the screen and the CSV files
+  - `tests/cases.rs`  the example, the ACADS cases, the output files, one
+    entry per rule of the case file, and `check` against `run`
+- `examples/embankment.toml`: the example case, with every part of the
+  case file commented; a CLI test holds its factor of safety (1.287)
+- `scripts/plot.py`: draws the files of `slipplane run`;
+  `docs/assets/figures/embankment.png` is its figure of the example
 - `.github/workflows/rust.yml`: tests and clippy on pull requests and on
   pushes to main
 - `docs/theory/geometry.md`: the rules of geometry and slices;
   `docs/theory/water.md`: pore pressure and free water;
   `docs/theory/strength.md`: strength models and yield stress;
   `docs/theory/bishop.md`: Bishop, the grid search and its checks;
-  `docs/guide/limitations.md`: what the package does not do
+  `docs/guide/case-file.md`: the case file, the commands and the
+  output files; `docs/guide/limitations.md`: what the package does not do
 
+- `validation/acads/`: ACADS problems 1(a) and 1(c) as case files, with
+  `reference.csv` (published values, their source, the accepted range);
+  a CLI test runs them
 - `validation/bishop-reference/`: `reference.py`, an independent
   calculation in pure Python (phi = 0 stability numbers, Bishop on one
   circle), and its output `reference.csv`; the Bishop tests quote it
@@ -174,6 +190,17 @@ and tested.
     state lines are not extrapolated. `strength_above` applies at and
     above the phreatic line and everywhere without water. An su field
     replaces undrained models only.
+12. **Constraints on a slip plane.** `min_depth`: the highest slice,
+    from the middle of its base to the surface, must be at least this
+    high; `min_length`: the sum of the base lengths must be at least
+    this. Both are 0 (off) by default and then change nothing. A slip
+    plane that fails is rejected (`TooShallow`, `TooShort`), per body.
+13. **Case file.** `check` and `run` refuse the same files with the same
+    message: everything a run can reject as input is checked when the
+    file is read. That is why water lines must span the whole model in a
+    case file, though the core only needs them where a slip plane asks.
+    A valid case without a result (`Rejected`, `NoSlipPlane`) is not a
+    bad file.
 
 ## Rules for changes
 
@@ -186,7 +213,8 @@ and tested.
 - The core crate stays free of third-party dependencies.
 - No `unwrap()`/`panic!` on user input. Core functions that take input
   return `Result<_, Error>`; a new input field gets a validation rule and a
-  test.
+  test, and a new field of the case file an entry in `bad_cases()` of
+  `crates/cli/tests/cases.rs` and a line in `docs/guide/case-file.md`.
 - An option that is off leaves results bit-for-bit unchanged.
 - Soil parameters in the examples and in tests are illustrative, not site
   data, unless a validation case names their source.

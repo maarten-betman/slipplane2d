@@ -1,0 +1,9 @@
+# Factors of safety for the ACADS problems of Giam and Donald (1989).
+# referee: the answer of the referees of the survey, as quoted in both manuals.
+# bishop_slide: Slide 7.0, Rocscience "Slope Stability Verification, 2D Extruded Verification", problems 1 and 3.
+# bishop_slopew: SLOPE/W, GeoStudio "Slope Stability Verification Manual", sections 2.1 and 2.3.
+# accepted_min, accepted_max: the range the test accepts, set before the first run.
+# The report of Giam and Donald itself was not opened.
+case,referee,bishop_slide,bishop_slopew,accepted_min,accepted_max
+1a,1.00,0.987,0.993,0.982,1.005
+1c,1.39,1.405,1.413,1.38,1.41

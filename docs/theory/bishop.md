@@ -54,6 +54,12 @@ A circle can cut the surface more than twice: it comes out in a ditch and goes i
 !!! note
     D-Stability takes the body with the largest area. That misses the critical circle of a steep slope, whose centre lies in front of the slope: the circle through the toe also cuts off a shallow, symmetric body under the low ground, which has no driving moment but can have the larger area.
 
+## Minimum depth and length
+
+Two optional limits skip slip planes that are of no interest. `min_depth` asks that the highest slice, from the middle of its base to the surface, is at least that high. `min_length` asks that the base of the body is at least that long. Both are off at 0. They follow the constraints of D-Stability (manual, section 8.2.1).
+
+In soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, `tan(phi) / tan(slope)`. Without a minimum depth a search ends there.
+
 ## Grid search
 
 A search computes every combination of a centre on a rectangular grid and a horizontal tangent line; the radius is the height of the centre above the tangent line. The circle with the lowest factor of safety is the result.
