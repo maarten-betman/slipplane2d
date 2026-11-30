@@ -141,7 +141,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 [[package]]
 name = "isotache-cli"
 version = "0.1.0"
-source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=53a614f#53a614f1ecc7e1795335c646b564e5cc75547f8d"
 dependencies = [
  "clap",
  "isotache-fit",
@@ -153,7 +153,7 @@ dependencies = [
 [[package]]
 name = "isotache-fit"
 version = "0.1.0"
-source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=53a614f#53a614f1ecc7e1795335c646b564e5cc75547f8d"
 dependencies = [
  "isotache1d",
 ]
@@ -161,7 +161,7 @@ dependencies = [
 [[package]]
 name = "isotache1d"
 version = "0.1.0"
-source = "git+https://github.com/maarten-betman/isotache1d?rev=113c05e#113c05e266b75b3443d85e3f22dd99257a3ebc64"
+source = "git+https://github.com/maarten-betman/isotache1d?rev=53a614f#53a614f1ecc7e1795335c646b564e5cc75547f8d"
 
 [[package]]
 name = "libc"

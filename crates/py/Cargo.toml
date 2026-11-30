@@ -20,7 +20,7 @@ slipplane2d = { path = "../core" }
 slipplane-couple = { path = "../couple" }
 slipplane-cli = { path = "../cli" }
 # the settlement case of a coupled run; same commit as in crates/couple
-isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }
+isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "53a614f" }
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 numpy = "0.30"
 pythonize = "0.30"

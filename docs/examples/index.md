@@ -11,7 +11,7 @@ parameters are illustrative, not site data.
 | `stages.toml` | An embankment in two lifts as six stages, with degrees of consolidation and a traffic load | 1.000 to 1.559 |
 | `coupled/` | The factor of safety against time on an isotache1d settlement case | lowest 1.165 |
 | `staged-construction/` | Settlement, strength gain and stability of an embankment in three lifts, with and without waiting periods | lowest 1.105; 0.985 without waiting |
-| `marine-reclamation/` | A reclamation on a seabed at -7 m CD: fill sprayed in water, drains up to the toe of the final slope, a surcharge, and the slope trimmed to 1:3 | lowest 1.206; 1.321 after trimming, 0.515 with drains to the crest only; 0.22 m of settlement in 50 years |
+| `marine-reclamation/` | A reclamation on a seabed at -7 m CD: fill sprayed in water, drains up to the toe of the final slope, a surcharge, and the slope trimmed to 1:3 | lowest 1.186; 1.544 after trimming, 0.484 with drains to the crest only; 0.22 m of settlement in 50 years |
 | `stability.ipynb` | A notebook tour of the Python package on these cases | |
 
 A case with Spencer is `validation/acads/3a.toml`, see

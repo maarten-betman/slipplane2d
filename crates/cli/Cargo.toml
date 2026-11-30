@@ -19,5 +19,5 @@ serde = { version = "1.0.229", features = ["derive"] }
 slipplane2d = { path = "../core" }
 slipplane-couple = { path = "../couple" }
 # the settlement case file of a coupled run; same commit as in crates/couple
-isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }
+isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "53a614f" }
 toml = "1.2.3"

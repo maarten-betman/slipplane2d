@@ -13,4 +13,4 @@ name = "slipplane_couple"
 slipplane2d = { path = "../core" }
 # The state for a coupled calculation (isotache1d WP13). A commit, not a
 # tag: a tag v* in isotache1d publishes to PyPI. See PLAN.md.
-isotache1d = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }
+isotache1d = { git = "https://github.com/maarten-betman/isotache1d", rev = "53a614f" }

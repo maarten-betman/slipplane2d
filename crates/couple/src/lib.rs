@@ -221,7 +221,7 @@ impl Coupling {
                 let after = t + 1e-9 * t.abs().max(1.0);
                 for x in [x - FACE_OFFSET, x, x + FACE_OFFSET] {
                     let load = section.surface_load(x, after).0;
-                    require(load >= -1e-9, || {
+                    require(load >= -LOAD_TOLERANCE, || {
                         format!("the load at x = {x} is {load} kPa after t = {t}: fill that is dug away is not supported")
                     })?;
                 }
@@ -526,6 +526,12 @@ fn layer_cells(n_layers: usize, v: &VerticalState) -> Result<Vec<(f64, usize)>, 
     Ok(out)
 }
 
+/// A total load this far below zero [kPa] is rounding: fill that was
+/// placed in several loads and taken away again, as a load fitted to a
+/// level is (`level` in the settlement case), does not add up to zero
+/// exactly. It is the weight of less than a micrometre of fill.
+const LOAD_TOLERANCE: f64 = 1e-6;
+
 /// Height of the fill that a load stands for [m], on a surface that lay
 /// `water` below the water table before it settled (negative or zero: at
 /// or above it). Fill placed in water is in the settlement case as a load
@@ -554,7 +560,7 @@ fn column(section: &Section, coupling: &Coupling, shift: &[f64], bands: &[usize]
         StrainType::Natural => h0 * (-eps).exp(),
         StrainType::Linear => h0 * (1.0 - eps),
     };
-    require(v.load >= -1e-9, || format!("the load at x = {} is {} kPa: fill that is dug away is not supported", v.x, v.load))?;
+    require(v.load >= -LOAD_TOLERANCE, || format!("the load at x = {} is {} kPa: fill that is dug away is not supported", v.x, v.load))?;
     let layers = layer_cells(n_layers, v)?;
     let first = &v.cells[0];
 
