@@ -1,6 +1,6 @@
 # Limitations
 
-The package is under construction. This page lists what the parts that exist do not do; it grows with every work package. What is planned is in [`PLAN.md`](../../PLAN.md), what is out of scope in [the requirements](../requirements.md), section 8.
+The package is under construction. This page lists what the parts that exist do not do; it grows with every work package. What is planned is in [`PLAN.md`](https://github.com/maarten-betman/slipplane2d/blob/main/PLAN.md), what is out of scope in [the requirements](../requirements.md), section 8.
 
 ## State of the package
 

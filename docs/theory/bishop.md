@@ -85,6 +85,6 @@ The safety overview lists every circle that was tried with its factor of safety,
 | ACADS problem 1(a) | Referee answer 1.00; Bishop 0.987 (Slide) and 0.993 (SLOPE/W) | 0.985 |
 | ACADS problem 1(c), three soils | Referee answer 1.39; Bishop 1.405 (Slide) and 1.413 (SLOPE/W) | 1.403 |
 
-Sources and what was and was not opened are in [`benchmarks/README.md`](../../benchmarks/README.md).
+Sources and what was and was not opened are in [`benchmarks/README.md`](https://github.com/maarten-betman/slipplane2d/blob/main/benchmarks/README.md).
 
 With the default slice width of 0.5 m the factor of safety of the drained circle differs 0.03 % from the value with 0.05 m slices. A grid of 93 025 circles on ACADS 1(a) takes under a second on a machine with several cores.

@@ -1,0 +1,67 @@
+# James Bay dyke: the planned cross-section, undrained strength, circles.
+# Figure 7.16 of Duncan and Wright (2005), Soil Strength and Slope
+# Stability, as restated with coordinates and soil properties in the
+# Slide2 Slope Stability Verification Manual of Rocscience, problem 75
+# (figure 75.1 and table 75.1). Published: 1.45 (Duncan and Wright, as
+# quoted there), 1.468 (Slide2, Bishop). See reference.csv.
+# The book itself was not opened.
+#
+# Levels: the figure of the manual prints whole metres (crest 31, berm
+# 25, ground 19, layer bases 15 and 7). The slip circle it reports ends
+# at (2.267, 30.500) and (158.668, 18.500), so its surface lies half a
+# metre lower. With crest 30.5, berm 24.5, ground 18.5 and layer bases
+# 14.5 and 6.5 that circle ends at exactly those points here, and gives
+# 1.464 against 1.468. With the whole metres it gives 1.438. The half
+# metre is our reading of those end points, not a printed value.
+
+[[soil]]
+name = "fill"
+gamma_unsat = 20.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 30.0 }
+
+[[soil]]
+name = "crust"
+gamma_unsat = 20.0
+gamma_sat = 20.0
+strength = { model = "su", su = 41.0 }
+
+[[soil]]
+name = "marine clay"
+gamma_unsat = 18.8
+gamma_sat = 18.8
+strength = { model = "su", su = 34.5 }
+
+[[soil]]
+name = "lacustrine clay"
+gamma_unsat = 20.3
+gamma_sat = 20.3
+strength = { model = "su", su = 31.2 }
+
+[[polygon]]
+soil = "fill"
+points = [[-17.0, 18.5], [132.0, 18.5], [114.0, 24.5], [58.0, 24.5], [40.0, 30.5], [-17.0, 30.5]]
+
+[[polygon]]
+soil = "crust"
+points = [[-17.0, 14.5], [168.0, 14.5], [168.0, 18.5], [132.0, 18.5], [-17.0, 18.5]]
+
+[[polygon]]
+soil = "marine clay"
+points = [[-17.0, 6.5], [168.0, 6.5], [168.0, 14.5], [-17.0, 14.5]]
+
+[[polygon]]
+soil = "lacustrine clay"
+points = [[-17.0, 0.0], [168.0, 0.0], [168.0, 6.5], [-17.0, 6.5]]
+
+[settings]
+method = "bishop"
+max_slice_width = 0.5
+direction = "right"
+# without this the search ends on a sliver of the fill, which has no cohesion
+min_depth = 5.0
+
+[search]
+xc = { min = 60.0, max = 110.0, n = 51 }
+yc = { min = 40.0, max = 100.0, n = 61 }
+tangent = { min = 0.0, max = 14.5, n = 30 }

@@ -348,6 +348,32 @@ fn fredlund_and_krahn_case_file() {
     assert!(fs > 2.079 * 0.998 && fs < 2.080 * 1.002, "Bishop F = {fs}");
 }
 
+/// The planned James Bay dyke (Duncan and Wright 2005, as restated in
+/// the Slide2 verification manual, problem 75): undrained strength, a
+/// search for the circle and for a slip plane of any shape. Published
+/// and accepted values are in `validation/james-bay/reference.csv`.
+#[test]
+fn james_bay_dyke_against_its_reference_file() {
+    let reference = std::fs::read_to_string(repo("validation/james-bay/reference.csv")).unwrap();
+    let mut n = 0;
+    for line in reference.lines().filter(|l| !l.starts_with('#') && !l.starts_with("case,")) {
+        let f: Vec<&str> = line.split(',').collect();
+        let (lo, hi): (f64, f64) = (f[4].parse().unwrap(), f[5].parse().unwrap());
+        let case = Case::load(&repo(&format!("validation/james-bay/{}.toml", f[0]))).unwrap();
+        let fs = case.solve().unwrap().fs();
+        assert!(fs >= lo && fs <= hi, "{}: {fs} not in {lo} to {hi}", f[0]);
+        n += 1;
+    }
+    assert_eq!(n, 2);
+    // on the circle the manual reports: 1.468 by Bishop and 1.464 by Spencer there
+    let text = std::fs::read_to_string(repo("validation/james-bay/circular.toml")).unwrap();
+    let circle = text[..text.find("[search]").unwrap()].to_string() + "[circle]\nxc = 89.281\nyc = 139.375\nr = 139.374\n";
+    let bishop = Case::from_toml(&circle).unwrap().solve().unwrap().fs();
+    assert!((bishop - 1.468).abs() < 0.005, "Bishop {bishop}");
+    let spencer = Case::from_toml(&circle.replace("method = \"bishop\"", "method = \"spencer\"")).unwrap().solve().unwrap().fs();
+    assert!((spencer - 1.464).abs() < 0.005, "Spencer {spencer}");
+}
+
 /// The files of a Spencer run, for one slip plane and for a search.
 #[test]
 fn spencer_writes_its_files() {

@@ -1,0 +1,162 @@
+# Ballina trial embankment (NSW, Australia, 2013) on PVD-improved soft clay.
+# Calibrated run: case.toml with two changes, found by a grid search on the
+# SP2 readings (plot.py --calibrate): the permeability of the three clay
+# soils times 1.5, and OCR - 1 of the three clay soils times 0.3.
+# Everything else is as in case.toml; see docs/validation/ballina.md.
+#
+# Main parameter source: Barron, Rouainia & Charlton (2022), Tables 1, 3, 4
+# and sections 2.1, 2.2, 4.1, 4.3. Unit weights and construction sequence:
+# Sundstrom (2023), Tables 4.2, 4.3 and Figure A.1. Creep: Pineda et al.
+# (2019), section 5.
+#
+# Units: m, day, kPa, kN/m3. Permeability in m/day. x = 0 is the centre line.
+# t = 0 is the start of the working platform (2 August 2013).
+#
+# This file is `validation/ballina/case_calibrated.toml` of isotache1d
+# (commit 113c05e) with one change: the sand drainage layer has the unit
+# weights of the embankment fill (20 and 20 kN/m3 instead of 18 and 20),
+# because a coupled run has one fill. Its load in kPa is the same, so it
+# is 0.405 m thick in the stability model instead of 0.45 m.
+#
+# Run with:  slipplane coupled validation/ballina/settlement.toml validation/ballina/coupling.toml
+
+surface = [[-60.0, 0.0], [60.0, 0.0]]
+phreatic_level = -0.9         # Barron et al. (2022), section 4.1
+
+[settings]
+strain = "natural"            # lambda* and kappa* are slopes in ln(1+e) - ln p'
+bottom = "drained"            # fine sand below 14 m
+dz = 0.1
+submergence = true            # fill and crust settle below the water table
+dt_max = 20.0
+
+# Alluvial crust, 0 to 1.5 m. Linear elastic in the source (E' = 29.7 MPa,
+# nu' = 0.3, so E_oed = 40 MPa). Here: a = s'/E_oed at s' = 40 kPa, kept on
+# the a-branch by a high OCR, no creep.
+[[soil]]
+name = "crust"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+a = 0.0010
+b = 0.0020
+c = 0.0
+kv = 1.53e-3
+kh = 1.68e-3
+ocr = 20.0
+
+# Upper Ballina clay, 1.5 to 4.0 m (layer 2 of Barron et al.). e0 = 2.1.
+[[soil]]
+name = "clay_upper"
+gamma_unsat = 15.2
+gamma_sat = 15.2
+a = 0.013                     # kappa*
+b = 0.189                     # lambda*
+c = 0.0084                    # C_alpha 0.06 / (ln 10 * (1 + 2.1))
+kv = 3.53e-3                 # 1.5 * 2.35e-3
+kh = 3.89e-3                 # 1.5 * 2.59e-3
+ck = 0.161                    # Ck 0.5 / (1 + 2.1)
+ocr = 1.32                    # 1 + 0.3 * (2.07 - 1)
+
+# Middle Ballina clay, 4.0 to 6.0 m (layer 3). e0 = 3.0.
+[[soil]]
+name = "clay_middle"
+gamma_unsat = 14.1
+gamma_sat = 14.1
+a = 0.016
+b = 0.334
+c = 0.0065                    # C_alpha 0.06 / (ln 10 * (1 + 3.0))
+kv = 1.73e-4                 # 1.5 * 1.15e-4
+kh = 1.89e-4                 # 1.5 * 1.26e-4
+ck = 0.281                    # Ck 1.125 / (1 + 3.0)
+ocr = 1.20                    # 1 + 0.3 * (1.68 - 1)
+
+# Lower Ballina clay, 6.0 to 10.7 m (layer 4). e0 = 3.0.
+[[soil]]
+name = "clay_lower"
+gamma_unsat = 13.9
+gamma_sat = 13.9
+a = 0.017
+b = 0.297
+c = 0.0065
+kv = 1.31e-4                 # 1.5 * 8.74e-5
+kh = 1.44e-4                 # 1.5 * 9.61e-5
+ck = 0.281
+ocr = 1.13                    # 1 + 0.3 * (1.44 - 1)
+
+# Transition layer of clayey silty sand, 10.7 to 14.0 m. Linear elastic in
+# the source (E' = 50.4 MPa, nu' = 0.3, so E_oed = 68 MPa). Here: a at
+# s' = 100 kPa, high OCR, no creep.
+[[soil]]
+name = "transition"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+a = 0.0015
+b = 0.0030
+c = 0.0
+kv = 4.75e-2
+kh = 4.75e-2
+ocr = 20.0
+
+[[layer]]
+soil = "crust"
+base = [[-60.0, -1.5], [60.0, -1.5]]
+
+[[layer]]
+soil = "clay_upper"
+base = [[-60.0, -4.0], [60.0, -4.0]]
+
+[[layer]]
+soil = "clay_middle"
+base = [[-60.0, -6.0], [60.0, -6.0]]
+
+[[layer]]
+soil = "clay_lower"
+base = [[-60.0, -10.7], [60.0, -10.7]]
+
+[[layer]]
+soil = "transition"
+base = [[-60.0, -14.0], [60.0, -14.0]]
+
+[drains]
+x_min = -20.0
+x_max = 20.0
+spacing = 1.2
+pattern = "square"
+dw = 0.14                     # includes mandrel disturbance, Barron et al.
+ds = 1.092                    # 7.8 * dw
+kh_ks = 2.0
+qw = 0.274                    # 100 m3/year
+length = 14.0                 # to the base of the model
+t_install = 35.0              # middle of the installation period, Figure A.1
+
+# Working platform, 0.6 m of earth fill at 20 kN/m3, 40 m wide at the top.
+[[load]]
+time = 0.0
+t_end = 10.0
+points = [[-21.2, 0.0], [-20.0, 12.0], [20.0, 12.0], [21.2, 0.0]]
+fill = { gamma_unsat = 20.0, gamma_sat = 20.0 }
+
+# Sand drainage layer, fill thickness 0.6 -> 1.05 m, 18 kN/m3.
+[[load]]
+time = 17.0
+t_end = 25.0
+points = [[-14.0, 0.0], [-12.875, 8.1], [12.875, 8.1], [14.0, 0.0]]
+fill = { gamma_unsat = 20.0, gamma_sat = 20.0 }   # 18 and 20 in isotache1d, see the head of this file
+
+# Embankment fill, thickness 1.05 -> 1.6 m, 20 kN/m3.
+[[load]]
+time = 47.0
+t_end = 54.0
+points = [[-12.875, 0.0], [-11.5, 11.0], [11.5, 11.0], [12.875, 0.0]]
+fill = { gamma_unsat = 20.0, gamma_sat = 20.0 }
+
+# Embankment fill, thickness 1.6 -> 2.95 m, 20 kN/m3.
+[[load]]
+time = 54.0
+t_end = 59.0
+points = [[-11.5, 0.0], [-8.125, 27.0], [8.125, 27.0], [11.5, 0.0]]
+fill = { gamma_unsat = 20.0, gamma_sat = 20.0 }
+
+[output]
+xs = [0.0]
+times = [30.0, 60.0, 62.0, 65.0, 80.0, 100.0, 150.0, 200.0, 300.0, 400.0, 500.0, 700.0, 900.0, 1000.0, 1091.0]
