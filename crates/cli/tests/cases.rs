@@ -374,6 +374,32 @@ fn james_bay_dyke_against_its_reference_file() {
     assert!((spencer - 1.464).abs() < 0.005, "Spencer {spencer}");
 }
 
+/// The Muar trial embankment with the input of El-Ramly, Morgenstern and
+/// Cruden (2004): at the height it failed and at the lower height the
+/// paper gives a factor of safety for. Published and accepted values are
+/// in `validation/muar/reference.csv`.
+#[test]
+fn muar_embankment_against_its_reference_file() {
+    let text = std::fs::read_to_string(repo("validation/muar/at-failure.toml")).unwrap();
+    let crest = "[45.6, 7.2], [9.4, 7.2]";
+    assert!(text.contains(crest));
+    let reference = std::fs::read_to_string(repo("validation/muar/reference.csv")).unwrap();
+    let mut found = Vec::new();
+    for line in reference.lines().filter(|l| !l.starts_with('#') && !l.starts_with("height,")) {
+        let f: Vec<&str> = line.split(',').collect();
+        let height: f64 = f[0].parse().unwrap();
+        let (lo, hi): (f64, f64) = (f[3].parse().unwrap(), f[4].parse().unwrap());
+        // slopes of 2 to 1 on a base of 55 m, the ground at +2.5 m
+        let lower = format!("[{:?}, {:?}], [{:?}, {:?}]", 55.0 - 2.0 * height, 2.5 + height, 2.0 * height, 2.5 + height);
+        let fs = Case::from_toml(&text.replace(crest, &lower)).unwrap().solve().unwrap().fs();
+        assert!(fs >= lo && fs <= hi, "height {height}: {fs} not in {lo} to {hi}");
+        found.push(fs);
+    }
+    assert_eq!(found.len(), 2);
+    // at failure the factor of safety is near 1, and well above it a metre and a half lower
+    assert!(found[0] < 1.10 && found[1] > 1.3, "{found:?}");
+}
+
 /// The files of a Spencer run, for one slip plane and for a search.
 #[test]
 fn spencer_writes_its_files() {

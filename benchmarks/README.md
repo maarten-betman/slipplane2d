@@ -133,10 +133,27 @@ Computed D-Stability files from the test data of Deltares GEOLib, turned into ca
 
 Per slice on the tutorial the largest difference in stress, pore pressure, yield stress and `su` is 0.36 % of the largest value for Bishop and 0.59 % (one slice) for Spencer; the medians are below 0.05 %. The Spencer difference is the inclination of the interslice force, which D-Stability puts on the water as well; see the page.
 
+## Field cases
+
+Pages: `docs/validation/james-bay.md`, `muar.md` and `ballina.md`; the overview is `docs/validation/index.md`.
+
+| Case | Source | Published or observed | Package | Accepted | Test |
+| --- | --- | --- | --- | --- | --- |
+| James Bay dyke, circles (Bishop, search) | Duncan and Wright (2005) as quoted in the Slide2 manual, problem 75 | 1.45; 1.468 (Slide2) | 1.451 | 1.44 to 1.46 | `james_bay_dyke_against_its_reference_file` |
+| James Bay, the circle of the manual | Slide2 manual | 1.468 (Bishop), 1.464 (Spencer) | 1.464, 1.461 | within 0.005 | same |
+| James Bay, slip plane of any shape (Spencer, search) | as above | 1.17; 1.167 (Slide2) | 1.165 | 1.15 to 1.175 | same |
+| Muar trial embankment at failure, 4.7 m (Bishop, search) | El-Ramly, Morgenstern and Cruden (2004) | failed; 1.11 (mean) | 1.066 | within 5 % of the paper | `muar_embankment_against_its_reference_file` |
+| Muar at 3.3 m | same | 1.42 | 1.377 | within 5 % | same |
+| Ballina trial embankment, coupled | isotache1d case; strength from Pineda et al. (2019) | it stood | lowest 1.763 at day 59; 1.542 with the extension strength | above 1.0 | `ballina_stays_stable_through_construction` |
+
+The levels of the James Bay case are half a metre below the whole metres printed in the figure of the manual; they follow from the end points of the slip circle the manual reports (see the page). The book of Duncan and Wright was not opened. For Muar the proceedings of the 1989 symposium were not found; the input is that of one later paper.
+
 ## Not reproduced
 
 | Case | Expected | Found | Cause |
 | --- | --- | --- | --- |
 | D-Stability tutorial, Spencer on one slip plane | 1.7606 | 1.7312 | D-Stability inclines the whole force between slices, water included; here the water on the side of a slice is horizontal (convention 15). The slices agree, so the cause is the method. To be confirmed by `spencer-dry` and `spencer-water` |
 | D-Stability tutorial, Spencer search, on its slip plane | 1.0849 | 1.0787 | The same |
+| Saint-Alban and Cubzac-les-Ponts test embankments (Pilot, Trak and La Rochelle 1982, as restated in the Slide2 manual, problems 11 and 13) | 1.04 and 1.24 (Pilot); 1.037 and 1.314 (Slide2, Bishop) | not run | The pore pressure is given as points or contour lines and interpolated with a spline in the manual; a case file has no pore pressure field (requirement W4) |
+| Muar, coupled: settlement up to failure, then stability | failure at 5.4 m of fill | not run | No open source for the vertical yield stress, the consolidation parameters, the construction record and SHANSEP parameters |
 | `ResultExample.stix` of GEOLib's test data (Bishop, Spencer and Uplift-Van) | 0.7907, 1.0902, 1.0840, 2.7981 | not run | The file has state lines of different kinds in one stage, a tree load, a geotextile and a nail, which a case file does not hold |

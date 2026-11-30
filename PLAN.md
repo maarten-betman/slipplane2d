@@ -281,7 +281,37 @@ Done: WP0 to WP8.
     `stix.py`.
   - Decision 6 (FORM) is still open: decide after the owner's runs.
 
-Next: the owner's D-Stability runs of WP12, then WP14.
+- WP14: field cases, the documentation site and the validation
+  overview. Done-when: validation index page filled, limitations page
+  complete.
+  - Tier 4: Muar at failure, blind with the input of El-Ramly,
+    Morgenstern and Cruden (2004): 1.07 (the paper: 1.11), and 1.38 at
+    3.3 m (1.42). The result rests on the 60 kPa of the fill; the page
+    shows it. James Bay (a planned dyke, not a failure): 1.451 for
+    circles against 1.45, 1.165 for a slip plane of nine points against
+    1.17. Its levels are half a metre below the figure of the manual,
+    from the end points of the manual's circle.
+  - Tier 5: Ballina, coupled on isotache1d's calibrated case with
+    published strength ratios: lowest 1.76 at the end of filling, 1.54
+    with the extension strength. The settlement case is a copy with one
+    fill (the sand layer has the fill's unit weight).
+  - **Not done:** Muar coupled (no open source for the yield stress
+    profile, the consolidation parameters, the construction record and
+    SHANSEP parameters; they are in the 1989 symposium proceedings);
+    Saint-Alban and Cubzac-les-Ponts (need a pore pressure field in the
+    case file, W4, and a spline we cannot repeat); Lodalen, Bergambacht,
+    IJkdijk (not looked up). One failure is thin for tier 4.
+  - The site is built with Zensical as in isotache1d (`zensical.toml`,
+    `docs-requirements.txt`, `.github/workflows/docs.yml`). GitHub
+    Pages needs Settings > Pages > Source: "GitHub Actions" once. Links
+    from pages to files outside `docs/` go to GitHub. There is no
+    references page and no getting-started section yet.
+
+Next: the owner's D-Stability runs of WP12. After that the plan is done;
+what is left is in the notes below and in `docs/requirements.md`,
+section 8. Candidates: a pore pressure field in the case file (W4, opens
+Saint-Alban and Cubzac-les-Ponts), FORM (decision 6), a release of the
+Python package (decision 12).
 
 Notes for later work packages:
 
@@ -318,8 +348,7 @@ Notes for later work packages:
   more non-circular cases for WP9 and WP10.
 - `Case::run` is for Bishop and `Case::solve` for any method; the Python
   bindings use `solve`.
-- The documentation site (Zensical, as isotache1d) is not set up; the
-  pages in `docs/` are plain Markdown until then.
+- The documentation site is set up (WP14).
 
 ## Open decisions
 

@@ -241,3 +241,27 @@ fn the_other_methods_loads_and_forbidden_lines_from_the_file() {
     assert!(stages.lines().last().unwrap().contains(",,,,"), "{stages}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Ballina trial embankment (`validation/ballina`): it did not fail, so
+/// the factor of safety stays above 1 through construction, also with
+/// the strength of triaxial extension for all of the clay. The lowest
+/// value is at the end of filling, day 59, and it rises afterwards.
+#[test]
+fn ballina_stays_stable_through_construction() {
+    let settlement = text("validation/ballina/settlement.toml");
+    let coupling = text("validation/ballina/coupling.toml");
+    let res = CoupledCase::from_toml(&settlement, &coupling).unwrap().run().unwrap();
+    let fs: Vec<(f64, f64)> = res.stages.iter().map(|s| (s.t, s.fs().unwrap())).collect();
+    let lowest = fs.iter().cloned().fold((0.0, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a });
+    assert_eq!(lowest.0, 59.0);
+    assert!((lowest.1 - 1.763).abs() < 2e-3, "{lowest:?}");
+    let after: Vec<f64> = fs.iter().filter(|(t, _)| *t >= 59.0).map(|(_, f)| *f).collect();
+    assert!(after.windows(2).all(|w| w[1] > w[0]), "{after:?}");
+    // the extension strength, 0.235 of the yield stress, at the end of filling only
+    assert!(coupling.contains("s = 0.28"));
+    let low = coupling.replace("s = 0.28", "s = 0.235");
+    let short = settlement[..settlement.find("times = [").unwrap()].to_string() + "times = [59.5]\n";
+    let res = CoupledCase::from_toml(&short, &low).unwrap().run().unwrap();
+    let end = res.stages.iter().find(|s| s.t == 59.0).unwrap().fs().unwrap();
+    assert!((end - 1.542).abs() < 2e-3 && end > 1.0, "{end}");
+}

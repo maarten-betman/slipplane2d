@@ -1,0 +1,77 @@
+# Muar trial embankment, Malaysia, built to failure in 1989: the
+# embankment at failure, undrained, with the field vane strengths.
+#
+# A blind run with the input of one published analysis: El-Ramly,
+# Morgenstern and Cruden (2004), "Probabilistic stability analysis of an
+# embankment on soft clay", 57th Canadian Geotechnical Conference.
+# From its text, table 1 and figures 2 and 3:
+#   - failure at 5.4 m of fill, 0.7 m of settlement, so 4.7 m above the
+#     ground; base about 55 m wide, slopes 2 horizontal to 1 vertical
+#   - ground at +2.5 m, 2.0 m of weathered crust, 6.0 m of very soft
+#     clay, 9.5 m of soft clay
+#   - bulk unit weights 15.5, 14.0 and 16.0 kN/m3
+#   - field vane, 9 soundings, as trends against elevation:
+#     crust 15.73 * elevation + 2.79 kPa, clay -1.77 * elevation + 7.21 kPa
+#   - Bjerrum's correction: 0.75 for the crust, 0.80 for the clay (means)
+#   - fill: 60 kPa
+# The unit weight of the fill, 20.5 kN/m3, is from Indraratna,
+# Balasubramaniam and Balachandran (1992); El-Ramly et al. give none.
+# The crest width is not in an open source: 55 m less two slopes of
+# 9.4 m. The berm on three sides of the embankment is not in the model;
+# the failure was on the side without it.
+#
+# Published: Bishop, mean factor of safety 1.11 (standard deviation 0.15).
+# Observed: it failed. See reference.csv and docs/validation/muar.md.
+
+[[soil]]
+name = "fill"
+gamma_unsat = 20.5
+gamma_sat = 20.5
+strength = { model = "su", su = 60.0 }
+
+# 0.75 * (15.73 * y + 2.79): 31.59 kPa at +2.5 m, 11.80 kPa less per metre down
+[[soil]]
+name = "crust"
+gamma_unsat = 15.5
+gamma_sat = 15.5
+strength = { model = "su", su = 31.59, y_ref = 2.5, increase = -11.80 }
+
+# 0.80 * (-1.77 * y + 7.21): 5.06 kPa at +0.5 m, 1.416 kPa more per metre down
+[[soil]]
+name = "very soft clay"
+gamma_unsat = 14.0
+gamma_sat = 14.0
+strength = { model = "su", su = 5.06, y_ref = 0.5, increase = 1.416 }
+
+[[soil]]
+name = "soft clay"
+gamma_unsat = 16.0
+gamma_sat = 16.0
+strength = { model = "su", su = 5.06, y_ref = 0.5, increase = 1.416 }
+
+[[polygon]]
+soil = "fill"
+points = [[0.0, 2.5], [55.0, 2.5], [45.6, 7.2], [9.4, 7.2]]
+
+[[polygon]]
+soil = "crust"
+points = [[-40.0, 0.5], [95.0, 0.5], [95.0, 2.5], [55.0, 2.5], [0.0, 2.5], [-40.0, 2.5]]
+
+[[polygon]]
+soil = "very soft clay"
+points = [[-40.0, -5.5], [95.0, -5.5], [95.0, 0.5], [-40.0, 0.5]]
+
+[[polygon]]
+soil = "soft clay"
+points = [[-40.0, -15.0], [95.0, -15.0], [95.0, -5.5], [-40.0, -5.5]]
+
+[settings]
+method = "bishop"
+max_slice_width = 0.25
+direction = "left"
+min_depth = 1.0
+
+[search]
+xc = { min = -4.0, max = 16.0, n = 41 }
+yc = { min = 7.5, max = 22.5, n = 31 }
+tangent = { min = -12.0, max = 0.5, n = 26 }
