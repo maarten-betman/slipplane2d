@@ -167,6 +167,13 @@ Cargo workspace, as isotache1d.
 - `examples/coupled/`: `settlement.toml` (an isotache1d case: an
   embankment in three lifts) and `coupling.toml`, with every key
   commented; a CLI test holds its factors of safety
+- `examples/staged-construction/`: settlement, strength gain and
+  stability of an embankment in three lifts, with and without waiting
+  periods: `settlement.toml`, `coupling.toml` and `run.py`, which needs
+  the Python packages of both models, draws the three
+  `docs/assets/figures/staged_construction*.png` and prints the numbers
+  of `docs/examples/staged-construction.md`; a CLI test holds its
+  factors of safety
 - `scripts/plot.py`: draws the files of `slipplane run`;
   `docs/assets/figures/embankment.png` is its figure of the example.
   `scripts/plot_stages.py`: the factor of safety against time of a

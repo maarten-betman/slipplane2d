@@ -55,7 +55,8 @@ res.fs                 # 1.287
 res.slices["tau"]      # NumPy array, one value per slice
 ```
 
-The other examples (uplift below a dike, stages in one file, a notebook)
+The other examples (uplift below a dike, stages in one file, settlement,
+strength gain and stability of a staged construction, a notebook)
 are on the [examples page](https://maarten-betman.github.io/slipplane2d/examples/).
 
 ## Validation
