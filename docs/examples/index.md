@@ -11,7 +11,7 @@ parameters are illustrative, not site data.
 | `stages.toml` | An embankment in two lifts as six stages, with degrees of consolidation and a traffic load | 1.000 to 1.559 |
 | `coupled/` | The factor of safety against time on an isotache1d settlement case | lowest 1.165 |
 | `staged-construction/` | Settlement, strength gain and stability of an embankment in three lifts, with and without waiting periods | lowest 1.105; 0.985 without waiting |
-| `marine-reclamation/` | A reclamation on a seabed at -7 m CD: fill sprayed in water, drains up to the toe of the final slope, a surcharge, and the slope trimmed to 1:3 | lowest 1.217; 1.375 after trimming, 0.537 with drains to the crest only |
+| `marine-reclamation/` | A reclamation on a seabed at -7 m CD: fill sprayed in water, drains up to the toe of the final slope, a surcharge, and the slope trimmed to 1:3 | lowest 1.206; 1.321 after trimming, 0.515 with drains to the crest only; 0.22 m of settlement in 50 years |
 | `stability.ipynb` | A notebook tour of the Python package on these cases | |
 
 A case with Spencer is `validation/acads/3a.toml`, see
@@ -137,5 +137,7 @@ python3 examples/marine-reclamation/run.py
 A reclamation on soft marine clay with the seabed 7 m under water: fill
 sprayed in layers of 0.5 m, a platform at +1 m CD, drains up to the toe
 of the final slope, a surcharge, and the slope trimmed from 1:8 to 1:3.
-The thickness of the fill makes up for the settlement.
+The thickness of the fill makes up for the settlement, and the
+surcharge and the drains keep the settlement after hand-over below
+0.30 m in 50 years.
 [Read more](marine-reclamation.md).
