@@ -1,0 +1,58 @@
+# Ballina trial embankment (NSW, Australia, 2013): stability during and
+# after construction, on the settlement run of settlement.toml.
+#
+# The embankment did not fail, so the factor of safety must stay above
+# 1.0 through construction. See docs/validation/ballina.md.
+#
+# Strength, from Pineda, Kelly, Suwal, Bates and Sloan (2019), "The
+# Ballina soft soil Field Testing Facility", AIMS Geosciences 5(3),
+# 509-534 (text):
+#   - clay between 4 and 11 m: su / yield stress = 0.325 in triaxial
+#     compression and 0.235 in triaxial extension. Here S = 0.28, their
+#     mean, with m = 1, which makes su that share of the yield stress
+#     whatever the stress is. The upper clay (1.5 to 4 m) gets the same.
+#   - crust: phi = 34 degrees, c = 15 kPa (direct shear)
+#   - sand at 11.1 to 12.3 m: phi = 38 degrees, c = 0; used for the
+#     transition layer
+# Fill: c = 1 kPa, phi = 32 degrees, the values in the model of
+# Indraratna, Baral, Rujikiatkamjorn and Perera (2018), Computers and
+# Geotechnics 93, table 3.
+#
+# Run with:  slipplane coupled validation/ballina/settlement.toml validation/ballina/coupling.toml
+
+[fill]
+name = "fill"
+gamma_unsat = 20.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 1.0, phi = 32.0 }
+
+[[soil]]
+name = "crust"
+strength = { model = "mohr_coulomb", c = 15.0, phi = 34.0 }
+
+[[soil]]
+name = "clay_upper"
+strength = { model = "shansep", s = 0.28, m = 1.0 }
+
+[[soil]]
+name = "clay_middle"
+strength = { model = "shansep", s = 0.28, m = 1.0 }
+
+[[soil]]
+name = "clay_lower"
+strength = { model = "shansep", s = 0.28, m = 1.0 }
+
+[[soil]]
+name = "transition"
+strength = { model = "mohr_coulomb", c = 0.0, phi = 38.0 }
+
+[settings]
+max_slice_width = 0.5
+direction = "right"
+# the fill has almost no cohesion: without this the search ends on a sliver of its slope
+min_depth = 1.0
+
+[search]
+xc = { min = 4.0, max = 24.0, n = 21 }
+yc = { min = 2.0, max = 14.0, n = 13 }
+tangent = { min = -10.5, max = -1.5, n = 10 }

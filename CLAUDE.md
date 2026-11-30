@@ -10,7 +10,7 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP13 are done: geometry, slices, water, strength, Bishop
+**Status:** WP0 to WP14 are done: geometry, slices, water, strength, Bishop
 with the grid search, Uplift-Van and Spencer with their search, loads,
 degrees of consolidation, stages and constraints, the case file and the
 command line program, the coupled run on an isotache1d settlement
@@ -18,7 +18,9 @@ case with any of the three methods, the Python package (WP11 and
 WP11b), Monte Carlo (WP13) and the comparison with D-Stability (WP12)
 as far as public computed files go: Bishop agrees, Spencer differs by
 a known cause, Uplift-Van and our own 17 cases wait for the owner's
-D-Stability runs. WP6 (the state that
+D-Stability runs; WP14 added the field cases (Muar, James Bay,
+Ballina coupled), the documentation site and the validation overview.
+WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -41,6 +43,10 @@ cd examples && jupyter execute stability.ipynb --output /tmp/stability.ipynb   #
 python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
 python3 scripts/plot_stages.py out [figure.png]   # draw the files of a coupled run
 python3 validation/bishop-reference/reference.py  # rewrite reference.csv (pure Python, under 10 s)
+
+# Documentation site (Zensical; needs `pip install -r docs-requirements.txt`)
+zensical build --clean --strict                   # must pass; CI runs this
+zensical serve                                    # preview on localhost:8000
 
 # Comparison with D-Stability (needs Python 3.11 and `pip install d-geolib`; see validation/dstability/README.md)
 python3 validation/dstability/make_cases.py       # cases/*.toml and stix/*.stix (stix/ is not in git)
@@ -200,13 +206,25 @@ Cargo workspace, as isotache1d.
   `example_1.stix` of GEOLib's test data, and `comparison.csv`, which
   `crates/cli/tests/dstability.rs` holds against the program. No
   `.stix` file is committed. The page is `docs/validation/dstability.md`
+- `validation/james-bay/`: the planned James Bay dyke (Duncan and
+  Wright 2005 as restated in the Slide2 manual), `circular.toml` and
+  `noncircular.toml`, `reference.csv`; a CLI test runs them
+- `validation/muar/`: the Muar trial embankment at failure with the
+  input of El-Ramly et al. (2004), `at-failure.toml`, `reference.csv`;
+  a CLI test runs it at two heights
+- `validation/ballina/`: `settlement.toml` (isotache1d's calibrated
+  Ballina case with one fill) and `coupling.toml` (published strength
+  ratios); a CLI test holds that it stays stable
 - `benchmarks/README.md`: benchmark results, their sources, and the
   not-reproduced table
-
-Planned, not there yet:
-
-- `validation/<id>/`: case files, reference values as CSV with their
-  origin, `plot.py`
+- `docs/`: the documentation site, configured in `zensical.toml`,
+  published to GitHub Pages by `.github/workflows/docs.yml` on every
+  push to main. `docs/index.md` is the home page,
+  `docs/validation/index.md` the validation overview (per case: source,
+  what was compared, result, blind or calibrated), with a page per
+  field case. A link from a page to a file outside `docs/` goes to
+  GitHub. The figures of the field cases are drawn by `scripts/plot.py`
+  and `scripts/plot_stages.py`
 
 ## Units
 

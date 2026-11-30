@@ -80,7 +80,7 @@ A point has one line to move on, so the search area decides the shape of what ca
 | ACADS 3(a), search | referee 1.24 to 1.27; 1.246 (Spencer, Slide2) | 1.255 |
 | Optimiser against brute force, ten seeds | lowest of 31 x 31 x 31 slip planes | not above it, at most 1 % below, seeds within 0.1 % |
 
-Sources and what was and was not opened: [`benchmarks/README.md`](../../benchmarks/README.md).
+Sources and what was and was not opened: [`benchmarks/README.md`](https://github.com/maarten-betman/slipplane2d/blob/main/benchmarks/README.md).
 
 ## References
 

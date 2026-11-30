@@ -1,0 +1,11 @@
+# Muar trial embankment: factors of safety of El-Ramly, Morgenstern and Cruden (2004), "Probabilistic
+# stability analysis of an embankment on soft clay", 57th Canadian Geotechnical Conference, section 4,
+# by Bishop's method in a spreadsheet, on the input that at-failure.toml repeats.
+# height: of the embankment above the ground, in m. 4.7 m is the embankment at failure.
+# published: 1.11 is the mean of 10 000 Monte Carlo runs (standard deviation 0.15), 1.42 the
+#   deterministic value ("a deterministic factor of safety of 1.42"), both from the text.
+# accepted_min, accepted_max: 5 % around the published value. The paper searches the slip circle in a
+#   spreadsheet and does not give its circle, so its value is not known closer than that.
+height,published,kind,accepted_min,accepted_max
+4.7,1.11,mean,1.055,1.165
+3.3,1.42,deterministic,1.349,1.491

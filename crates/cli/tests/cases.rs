@@ -348,6 +348,58 @@ fn fredlund_and_krahn_case_file() {
     assert!(fs > 2.079 * 0.998 && fs < 2.080 * 1.002, "Bishop F = {fs}");
 }
 
+/// The planned James Bay dyke (Duncan and Wright 2005, as restated in
+/// the Slide2 verification manual, problem 75): undrained strength, a
+/// search for the circle and for a slip plane of any shape. Published
+/// and accepted values are in `validation/james-bay/reference.csv`.
+#[test]
+fn james_bay_dyke_against_its_reference_file() {
+    let reference = std::fs::read_to_string(repo("validation/james-bay/reference.csv")).unwrap();
+    let mut n = 0;
+    for line in reference.lines().filter(|l| !l.starts_with('#') && !l.starts_with("case,")) {
+        let f: Vec<&str> = line.split(',').collect();
+        let (lo, hi): (f64, f64) = (f[4].parse().unwrap(), f[5].parse().unwrap());
+        let case = Case::load(&repo(&format!("validation/james-bay/{}.toml", f[0]))).unwrap();
+        let fs = case.solve().unwrap().fs();
+        assert!(fs >= lo && fs <= hi, "{}: {fs} not in {lo} to {hi}", f[0]);
+        n += 1;
+    }
+    assert_eq!(n, 2);
+    // on the circle the manual reports: 1.468 by Bishop and 1.464 by Spencer there
+    let text = std::fs::read_to_string(repo("validation/james-bay/circular.toml")).unwrap();
+    let circle = text[..text.find("[search]").unwrap()].to_string() + "[circle]\nxc = 89.281\nyc = 139.375\nr = 139.374\n";
+    let bishop = Case::from_toml(&circle).unwrap().solve().unwrap().fs();
+    assert!((bishop - 1.468).abs() < 0.005, "Bishop {bishop}");
+    let spencer = Case::from_toml(&circle.replace("method = \"bishop\"", "method = \"spencer\"")).unwrap().solve().unwrap().fs();
+    assert!((spencer - 1.464).abs() < 0.005, "Spencer {spencer}");
+}
+
+/// The Muar trial embankment with the input of El-Ramly, Morgenstern and
+/// Cruden (2004): at the height it failed and at the lower height the
+/// paper gives a factor of safety for. Published and accepted values are
+/// in `validation/muar/reference.csv`.
+#[test]
+fn muar_embankment_against_its_reference_file() {
+    let text = std::fs::read_to_string(repo("validation/muar/at-failure.toml")).unwrap();
+    let crest = "[45.6, 7.2], [9.4, 7.2]";
+    assert!(text.contains(crest));
+    let reference = std::fs::read_to_string(repo("validation/muar/reference.csv")).unwrap();
+    let mut found = Vec::new();
+    for line in reference.lines().filter(|l| !l.starts_with('#') && !l.starts_with("height,")) {
+        let f: Vec<&str> = line.split(',').collect();
+        let height: f64 = f[0].parse().unwrap();
+        let (lo, hi): (f64, f64) = (f[3].parse().unwrap(), f[4].parse().unwrap());
+        // slopes of 2 to 1 on a base of 55 m, the ground at +2.5 m
+        let lower = format!("[{:?}, {:?}], [{:?}, {:?}]", 55.0 - 2.0 * height, 2.5 + height, 2.0 * height, 2.5 + height);
+        let fs = Case::from_toml(&text.replace(crest, &lower)).unwrap().solve().unwrap().fs();
+        assert!(fs >= lo && fs <= hi, "height {height}: {fs} not in {lo} to {hi}");
+        found.push(fs);
+    }
+    assert_eq!(found.len(), 2);
+    // at failure the factor of safety is near 1, and well above it a metre and a half lower
+    assert!(found[0] < 1.10 && found[1] > 1.3, "{found:?}");
+}
+
 /// The files of a Spencer run, for one slip plane and for a search.
 #[test]
 fn spencer_writes_its_files() {

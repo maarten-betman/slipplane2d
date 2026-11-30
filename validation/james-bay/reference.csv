@@ -1,0 +1,12 @@
+# Factors of safety for the planned James Bay dyke with undrained strength.
+# duncan_wright: Duncan and Wright (2005), Soil Strength and Slope Stability, figure 7.16, as quoted in the
+#   Slide2 Slope Stability Verification Manual of Rocscience, problem 75. The book itself was not opened.
+# slide2: that manual, tables 75.2 and 75.3 (Bishop for the circle, Spencer for the non-circular slip plane).
+# slide2_circle: our value on the circle the manual reports for Spencer, centre (89.281, 139.375), radius 139.374.
+# accepted_min, accepted_max: the range the test accepts for our own search, set from the precision of
+#   the book (0.01): a search may not end above the published value plus half of that.
+# The levels of the case files are half a metre below the whole metres printed in the figure of the manual;
+#   see the note in circular.toml.
+case,method,duncan_wright,slide2,accepted_min,accepted_max
+circular,bishop,1.45,1.468,1.44,1.46
+noncircular,spencer,1.17,1.167,1.15,1.175

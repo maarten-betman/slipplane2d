@@ -1,7 +1,7 @@
 # Requirements
 
 Requirements, coupling design and validation plan of slipplane2d. The work
-packages and the open decisions are in [`PLAN.md`](../PLAN.md).
+packages and the open decisions are in [`PLAN.md`](https://github.com/maarten-betman/slipplane2d/blob/main/PLAN.md).
 
 ## 1. Purpose and scope
 
@@ -229,7 +229,7 @@ Why C13 is the default and not C14: the excess pore pressure of isotache1d balan
 
 ## 5. Non-functional requirements
 
-The rules of isotache1d's `CLAUDE.md` apply unchanged; the list below adds what is specific to stability. The numerical conventions are in [`CLAUDE.md`](../CLAUDE.md).
+The rules of isotache1d's `CLAUDE.md` apply unchanged; the list below adds what is specific to stability. The numerical conventions are in [`CLAUDE.md`](https://github.com/maarten-betman/slipplane2d/blob/main/CLAUDE.md).
 
 | ID | Requirement |
 | --- | --- |

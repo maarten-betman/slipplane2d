@@ -15,7 +15,9 @@ and with a Monte Carlo over the strength parameters (work packages 0 to
 13 of the plan). Compared with D-Stability on its own tutorial, Bishop
 agrees within 0.001 and Spencer is up to 0.03 lower by a known difference
 in the method; Uplift-Van has not been compared yet
-([the comparison](docs/validation/dstability.md)).
+([the comparison](docs/validation/dstability.md)). A trial embankment that
+failed (Muar) comes out at 1.07, one that stood (Ballina, coupled) at 1.76
+and more ([validation overview](docs/validation/index.md)).
 
 ```
 cargo run --release -- run examples/embankment.toml
@@ -100,6 +102,7 @@ interface.
 - [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
 - [`docs/theory/loads-and-stages.md`](docs/theory/loads-and-stages.md): loads, degrees of consolidation, stages and constraints
 - [`docs/theory/montecarlo.md`](docs/theory/montecarlo.md): Monte Carlo, alone and joint with the settlement model
+- [`docs/validation/index.md`](docs/validation/index.md): the validation overview, with the field cases
 - [`docs/validation/dstability.md`](docs/validation/dstability.md): the comparison with D-Stability, and [`validation/dstability/README.md`](validation/dstability/README.md): how to run it
 - [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations

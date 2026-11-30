@@ -1,12 +1,21 @@
 # Limitations
 
-The package is under construction. This page lists what the parts that exist do not do; it grows with every work package. What is planned is in [`PLAN.md`](../../PLAN.md), what is out of scope in [the requirements](../requirements.md), section 8.
+This page lists what the package does not do, per part. What is planned is in [`PLAN.md`](https://github.com/maarten-betman/slipplane2d/blob/main/PLAN.md), what is out of scope in [the requirements](../requirements.md), section 8.
 
 ## State of the package
 
 - Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file, from Rust and from Python, and so does the coupled run on an isotache1d settlement case. The Python package is not on PyPI.
 - Compared with D-Stability on its tutorial: Bishop agrees, Spencer differs by a known cause, Uplift-Van has not been compared. See [the comparison](../validation/dstability.md).
 - Monte Carlo over strength parameters works, alone and joint with the settlement model. FORM does not exist.
+- Checked against field cases: one embankment that failed (Muar, 1.07 at failure) and one that stood (Ballina, coupled). That is thin; see [the validation overview](../validation/index.md).
+
+## Not in the model
+
+- No pore pressure field in a plain case file: pore pressure comes from a phreatic line and heads, or from a coupled run. Measured pore pressures in points cannot be given.
+- No tension crack, no earthquake load, no reinforcement (geotextile, nails), no tree load.
+- No strength that depends on the direction of the slip plane (anisotropy), no strain softening, no progressive failure.
+- No three-dimensional effects: a slide of limited length is computed as if it were infinitely long.
+- No partial factors or design values.
 
 ## Monte Carlo
 

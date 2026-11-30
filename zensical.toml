@@ -1,0 +1,82 @@
+# Documentation site, built with Zensical (https://zensical.org).
+#   pip install -r docs-requirements.txt
+#   zensical serve                  # preview on http://localhost:8000
+#   zensical build --clean --strict # what CI runs
+
+[project]
+site_name = "slipplane2d"
+site_description = "2D limit-equilibrium slope stability for soft soil, coupled with isotache1d"
+site_url = "https://maarten-betman.github.io/slipplane2d/"
+repo_url = "https://github.com/maarten-betman/slipplane2d"
+repo_name = "maarten-betman/slipplane2d"
+edit_uri = "edit/main/docs/"
+copyright = "MIT licence"
+nav = [
+  { "Home" = "index.md" },
+  { "User guide" = [
+    { "Case file and command line" = "guide/case-file.md" },
+    { "Coupled run with isotache1d" = "guide/coupled.md" },
+    { "Python package" = "guide/python.md" },
+    { "Limitations" = "guide/limitations.md" },
+  ] },
+  { "Theory" = [
+    { "Geometry and slices" = "theory/geometry.md" },
+    { "Pore pressure and free water" = "theory/water.md" },
+    { "Strength and yield stress" = "theory/strength.md" },
+    { "Bishop and the grid search" = "theory/bishop.md" },
+    { "Uplift-Van" = "theory/uplift-van.md" },
+    { "Spencer" = "theory/spencer.md" },
+    { "Loads, consolidation and stages" = "theory/loads-and-stages.md" },
+    { "Coupled stage" = "theory/coupling.md" },
+    { "Monte Carlo" = "theory/montecarlo.md" },
+  ] },
+  { "Validation" = [
+    { "Overview" = "validation/index.md" },
+    { "D-Stability" = "validation/dstability.md" },
+    { "James Bay dyke" = "validation/james-bay.md" },
+    { "Muar trial embankment (failure)" = "validation/muar.md" },
+    { "Ballina trial embankment (coupled)" = "validation/ballina.md" },
+  ] },
+  { "Requirements" = "requirements.md" },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "content.footnote.tooltips",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
