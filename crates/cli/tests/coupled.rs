@@ -305,7 +305,9 @@ fn staged_construction_example_holds_its_numbers() {
 /// seabed at -7 m CD, a platform at +1 m CD, drains up to the toe of
 /// the final slope, a surcharge and a slope trimmed to 1:3. The fill in
 /// water is a load of its submerged weight; the stage draws it at its
-/// real height, so the fill reaches the levels the case was made for.
+/// real height, so the fill reaches the levels the case was made for,
+/// and the platform settles less than 0.30 m in the 50 years after
+/// trimming.
 #[test]
 fn marine_reclamation_example_holds_its_numbers() {
     let settlement = text("examples/marine-reclamation/settlement.toml");
@@ -313,17 +315,19 @@ fn marine_reclamation_example_holds_its_numbers() {
     assert!(settlement.contains("x_max = 30.0") && settlement.contains("t_install = 75.0"));
     let res = CoupledCase::from_toml(&settlement, &coupling).unwrap().run().unwrap();
     let stage = |t: f64| res.stages.iter().rfind(|s| s.t == t).unwrap();
-    for (t, fs) in [(34.0, 1.226), (75.0, 1.221), (166.0, 1.218), (465.0, 1.292), (486.0, 1.375), (10950.0, 1.472)] {
+    for (t, fs) in [(34.0, 1.226), (75.0, 1.221), (186.0, 1.206), (485.0, 1.281), (506.0, 1.321), (18756.0, 1.307)] {
         let got = stage(t).fs().unwrap();
         assert!((got - fs).abs() < 2e-3, "t = {t}: {got} against {fs}");
     }
     let lowest = res.stages.iter().map(|s| s.fs().unwrap()).fold(f64::INFINITY, f64::min);
-    assert!((lowest - 1.217).abs() < 2e-3, "{lowest}");
+    assert!((lowest - 1.206).abs() < 2e-3, "{lowest}");
     // the levels behind the crest: -1.5 m CD or above when spraying stops,
-    // +1 at the end of the platform, +3.5 before trimming, +3 after 30 years
+    // +1 at the end of the platform, +4.5 before trimming, +3 after 50 years
     let top = |t: f64| stage(t).model.geometry.surface_y(-30.0).unwrap();
     assert!(top(34.0) >= -1.5 && top(34.0) < -1.0, "{}", top(34.0));
-    for (t, level) in [(68.0, 1.0), (465.0, 3.5), (10950.0, 3.0)] {
+    for (t, level) in [(68.0, 1.0), (485.0, 4.5), (18756.0, 3.0)] {
         assert!((top(t) - level).abs() < 0.02, "t = {t}: {} against {level}", top(t));
     }
+    let residual = top(506.0) - top(18756.0);
+    assert!(residual > 0.15 && residual < 0.30, "{residual}");
 }

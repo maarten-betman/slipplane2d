@@ -11,6 +11,11 @@ thickness. The script runs the settlement model a few times until the two
 fit, and then writes the case. Soil parameters are illustrative, not site
 data.
 
+The design has two targets: +3 m CD at the end of the life of 50 years,
+and at most 0.30 m of settlement in those 50 years. The level of the
+surcharge, the spacing of the drains and the waiting period decide the
+second; scan.py shows how.
+
 Fill placed in water is a load of its submerged weight, without `fill`;
 fill placed above water is a load with `fill`. A stage that crosses the
 water level is split in two loads, the part in water first.
@@ -29,7 +34,7 @@ BOTTOM = -19.0                             # base of the clay
 # construction: slopes of 1:SLOPE; the +1 m platform reaches past the final toe
 SLOPE = 8.0
 PLATFORM, X_PLATFORM = 1.0, 34.0           # level and crest of the platform the drains are installed from
-SURCHARGE, X_SURCHARGE = 3.5, 8.0         # level and crest of the last lift
+SURCHARGE, X_SURCHARGE = 4.5, 4.0         # level and crest of the last lift
 SPRAY_TOP, LAYER, INTERVAL = -1.5, 0.5, 3.0  # sprayed in layers of 0.5 m, one every 3 days, until -1.5 m CD
 # final: +3 m CD with a slope of 1:3 from x = 0
 FINAL, FINAL_SLOPE = 3.0, 3.0
@@ -40,10 +45,12 @@ WAIT_SPRAY = 14.0                          # after the last sprayed layer
 PLACE_PLATFORM = 20.0
 WAIT_DRAINS = 7.0                          # drains one week after the platform
 WAIT_LIFT = 21.0                           # the lift starts three weeks after the drains
-PLACE_LIFT = 70.0
+PLACE_LIFT = 90.0
 WAIT_TRIM = 300.0                          # waiting period with the surcharge
 PLACE_TRIM = 20.0
-LIFE = 30 * 365.0                          # the level of +3 m CD holds at this time
+LIFE = 50 * 365.0                          # after trimming: the level of +3 m CD holds at the end of it
+RESIDUAL = 0.30                            # most settlement allowed in that period [m]
+SPACING = 1.0                              # of the drains [m], triangular
 
 X = np.unique(np.concatenate([np.arange(X_LEFT, X_RIGHT + 0.1, 2.5), [X_TOE, X_PLATFORM, X_SURCHARGE]]))
 X_REF = -60.0                              # where the level of the sprayed fill is read
@@ -84,6 +91,7 @@ def schedule(n_layers):
     t["lift_end"] = t["lift"] + PLACE_LIFT
     t["trim"] = t["lift_end"] + WAIT_TRIM
     t["trim_end"] = t["trim"] + PLACE_TRIM
+    t["life"] = t["trim_end"] + LIFE
     return t
 
 
@@ -104,7 +112,7 @@ def stages(n_layers, settlement):
     out.append(("fill to +1 m CD", t["platform"], t["platform_end"], platform))
     lifted = level_surcharge(X) > level_platform(X) + 1e-9
     lift = np.where(lifted, np.maximum(platform, thickness(level_surcharge(X), settlement["trim"])), platform)
-    out.append(("fill to +3.5 m CD", t["lift"], t["lift_end"], lift))
+    out.append((f"surcharge to {SURCHARGE:+g} m CD", t["lift"], t["lift_end"], lift))
     final = np.minimum(lift, thickness(level_final(X), settlement["life"]))
     out.append(("trimmed to 1:3 and +3 m CD", t["trim"], t["trim_end"], final))
     return out, t
@@ -149,7 +157,7 @@ def loads(stage_list):
 def case(n_layers, settlement, drains_to=X_TOE):
     stage_list, t = stages(n_layers, settlement)
     times = sorted({t["spray_end"], t["platform"], t["drains"], t["lift"], t["trim"] - 1.0, t["trim_end"] + 1.0,
-                    t["trim_end"] + 180.0, t["trim_end"] + 365.0, 5 * 365.0, LIFE})
+                    t["trim_end"] + 180.0, t["trim_end"] + 365.0, t["trim_end"] + 5 * 365.0, t["life"]})
     return {
         "surface": [[X_LEFT, SEABED], [X_RIGHT, SEABED]],
         "phreatic_level": WATER,
@@ -164,14 +172,14 @@ def case(n_layers, settlement, drains_to=X_TOE):
             {"soil": "upper marine clay", "base": [[X_LEFT, -11.0], [X_RIGHT, -11.0]]},
             {"soil": "lower marine clay", "base": [[X_LEFT, BOTTOM], [X_RIGHT, BOTTOM]]},
         ],
-        "drains": {"x_min": X_LEFT, "x_max": drains_to, "spacing": 1.2, "pattern": "triangular", "dw": 0.066, "ds": 0.132,
+        "drains": {"x_min": X_LEFT, "x_max": drains_to, "spacing": SPACING, "pattern": "triangular", "dw": 0.066, "ds": 0.132,
                    "kh_ks": 2.0, "length": SEABED - BOTTOM, "t_install": t["drains"]},
         "load": loads(stage_list),
         "output": {"xs": [float(v) for v in X], "times": times},
     }, stage_list, t
 
 
-MOMENTS = {"spray_end": "spray_end", "platform_end": "platform_end", "trim": "trim", "life": None}
+MOMENTS = ("spray_end", "platform_end", "trim", "trim_end", "life")
 
 
 def solve(drains_to=X_TOE, log=print):
@@ -184,8 +192,7 @@ def solve(drains_to=X_TOE, log=print):
         c, stage_list, t = case(n_layers, settlement, drains_to)
         res = iso.run(strip(c))
         series = [res.timeseries(ix) for ix in range(X.size)]
-        new = {m: np.array([np.interp(LIFE if key is None else t[key], s["t"], s["settlement"]) for s in series])
-               for m, key in MOMENTS.items()}
+        new = {m: np.array([np.interp(t[m], s["t"], s["settlement"]) for s in series]) for m in MOMENTS}
         change = max(np.abs(new[m] - settlement[m]).max() for m in ("platform_end", "trim", "life"))
         top = SEABED + n_layers * LAYER - np.interp(X_REF, X, new["spray_end"])
         log(f"run {it + 1}: {n_layers} sprayed layers, top at x = {X_REF:g} m is {top:.2f} m CD at day {t['spray_end']:g}; "
@@ -195,6 +202,8 @@ def solve(drains_to=X_TOE, log=print):
             n_layers += 1
         elif change < 0.002:
             break
+    # settlement of the platform (x <= 0) between the end of trimming and the end of the life
+    t["residual"] = float((settlement["life"] - settlement["trim_end"])[X <= 0.0].max())
     return c, stage_list, t
 
 
@@ -250,4 +259,5 @@ phreatic_level = {fmt(c["phreatic_level"])}
 if __name__ == "__main__":
     c, _, t = solve()
     (HERE / "settlement.toml").write_text(toml(c, t))
-    print("schedule [day]:", ", ".join(f"{k} {v:g}" for k, v in t.items()))
+    print("schedule [day]:", ", ".join(f"{k} {v:g}" for k, v in t.items() if k != "residual"))
+    print(f"settlement of the platform in the {LIFE / 365:g} years after trimming: {t['residual']:.3f} m (at most {RESIDUAL:g} m)")

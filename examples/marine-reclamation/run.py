@@ -49,7 +49,8 @@ def moments(case):
     trim = [ld for ld in loads if min(p[1] for p in ld["points"]) < 0.0]
     return {"spray_end": max(ld["t_end"] for ld in loads if ld["t_end"] - ld["time"] == 1.0),
             "drains": case["drains"]["t_install"], "lift": lift["time"], "lift_end": lift["t_end"],
-            "trim": min(ld["time"] for ld in trim), "trim_end": max(ld["t_end"] for ld in trim)}
+            "trim": min(ld["time"] for ld in trim), "trim_end": max(ld["t_end"] for ld in trim),
+            "life": max(ld["t_end"] for ld in trim) + mc.LIFE}
 
 
 def fill_thickness(case, x, t):
@@ -70,13 +71,14 @@ def variant(case, coupling):
     coupled = sp.coupled(case, coupling)
     m = moments(case)
     profiles = copy.deepcopy(case)
-    profiles["output"] = {"xs": [X_PLATFORM] + PROFILE_XS, "times": [1.0, m["trim"] - 1.0, m["trim_end"] + 1.0, mc.LIFE]}
+    profiles["output"] = {"xs": [X_PLATFORM] + PROFILE_XS, "times": [1.0, m["trim"] - 1.0, m["trim_end"] + 1.0, m["life"]]}
     return case, coupled, iso.run(profiles), m
 
 
 def time_figure(runs):
     fig, axes = plt.subplots(3, 1, figsize=(9, 9), sharex=True)
-    t = np.unique(np.concatenate([np.linspace(0.0, 1100.0, 1101), np.geomspace(1100.0, mc.LIFE, 60)]))
+    life = next(iter(runs.values()))[3]["life"]
+    t = np.unique(np.concatenate([np.linspace(0.0, 1100.0, 1101), np.geomspace(1100.0, life, 60)]))
     for (label, col), (case, coupled, section, m) in runs.items():
         series = section.timeseries(0)
         s = np.interp(t, series["t"], series["settlement"])
@@ -98,13 +100,13 @@ def time_figure(runs):
     axes[2].set_xlabel("time [day], linear to day 1000")
     for ax in axes:
         ax.set_xscale("symlog", linthresh=1000.0, linscale=4.0)
-        ax.set_xlim(0, mc.LIFE)
-        ax.set_xticks([0, 200, 400, 600, 800, 1000, 3650, 10950])
-        ax.set_xticklabels(["0", "200", "400", "600", "800", "1000", "3650", "10950"])
+        ax.set_xlim(0, life)
+        ax.set_xticks([0, 200, 400, 600, 800, 1000, 3650, life])
+        ax.set_xticklabels(["0", "200", "400", "600", "800", "1000", "3650", f"{life:g}"])
         ax.grid(alpha=0.25)
         for key in ("spray_end", "drains", "lift_end", "trim_end"):
             ax.axvline(m[key], color=GREY, linewidth=0.8, linestyle=":")
-    for key, text in (("spray_end", "sprayed"), ("drains", "drains"), ("lift_end", "+3.5 m"), ("trim_end", "trimmed")):
+    for key, text in (("spray_end", "sprayed"), ("drains", "drains"), ("lift_end", "surcharge"), ("trim_end", "trimmed")):
         axes[0].text(m[key] + 4, -6.5, text, fontsize=8, color=GREY, rotation=90, va="bottom")
     fig.suptitle("Marine reclamation: level, settlement and factor of safety against time", fontsize=11)
     fig.tight_layout()
@@ -134,9 +136,9 @@ def section_figure(run, short):
     _, coupled, _, m = run
     picks = [(coupled, m["spray_end"], "sprayed to -1.5 m CD", mc.X_TOE),
              (coupled, m["drains"], "fill to +1 m CD, drains installed", mc.X_TOE),
-             (coupled, m["lift_end"], "fill to +3.5 m CD", mc.X_TOE),
+             (coupled, m["lift_end"], "surcharge complete", mc.X_TOE),
              (coupled, m["trim_end"], "trimmed to 1:3", mc.X_TOE),
-             (coupled, mc.LIFE, "after 30 years", mc.X_TOE),
+             (coupled, m["life"], "50 years after trimming", mc.X_TOE),
              (short[1], short[3]["trim_end"], "trimmed to 1:3, drains to the crest only", 0.0)]
     fig, axes = plt.subplots(len(picks), 1, figsize=(10, 14), sharex=True)
     for ax, (res, day, label, drains_to) in zip(axes, picks):
@@ -187,10 +189,13 @@ def report(name, run):
         print(f"  lowest F {label}: {coupled.fs[i]:.3f} at day {coupled.times[i]:g}")
     series = section.timeseries(0)
     for label, day in (("end of spraying", m["spray_end"]), ("drains", m["drains"]), ("end of the lift", m["lift_end"]),
-                       ("before trimming", m["trim"]), ("after trimming", m["trim_end"]), ("30 years", mc.LIFE)):
+                       ("before trimming", m["trim"]), ("after trimming", m["trim_end"]), ("50 years later", m["life"])):
         s = float(np.interp(day, series["t"], series["settlement"]))
         thick = float(fill_thickness(case, X_PLATFORM, day))
         print(f"  x = {X_PLATFORM:g}, {label} (day {day:g}): fill {thick:.2f} m, settlement {s:.2f} m, top at {mc.SEABED - s + thick:+.2f} m CD")
+    residual = max(float(np.interp(m["life"], s["t"], s["settlement"]) - np.interp(m["trim_end"], s["t"], s["settlement"]))
+                   for s in (section.timeseries(0),))
+    print(f"  settlement at x = {X_PLATFORM:g} in the {mc.LIFE / 365:g} years after trimming: {residual:.3f} m")
     for ix, x in enumerate(PROFILE_XS, start=1):
         for z in (2.0, 8.0):
             values = [float(np.interp(z, section.profile(ix, it)["z0"], section.profile(ix, it)["su"])) for it in (0, 2)]

@@ -180,10 +180,12 @@ Cargo workspace, as isotache1d.
   `make_case.py` writes `settlement.toml` (change the script, not the
   file): it runs the settlement model until the fill thicknesses fit
   the settlement, so that the fill reaches its levels. `coupling.toml`;
-  `run.py` (two minutes) also runs the case with drains to the crest
+  `scan.py` prints the residual settlement against surcharge level,
+  drain spacing and waiting period (the design keeps it below 0.30 m
+  in 50 years); `run.py` (two minutes) also runs the case with drains to the crest
   only, draws the three `docs/assets/figures/marine_reclamation*.png`
   and prints the numbers of `docs/examples/marine-reclamation.md`; a CLI
-  test holds its factors of safety and its levels
+  test holds its factors of safety, its levels and its residual settlement
 - `scripts/plot.py`: draws the files of `slipplane run`;
   `docs/assets/figures/embankment.png` is its figure of the example.
   `scripts/plot_stages.py`: the factor of safety against time of a
