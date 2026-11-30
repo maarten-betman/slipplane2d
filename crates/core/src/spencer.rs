@@ -30,9 +30,9 @@ use crate::bishop::{Direction, Settings, Stage};
 use crate::error::{positive, require, Error, Reject};
 pub use crate::optimise::Optimiser;
 use crate::optimise::{minimise, on_bound};
-use crate::slice::{slices_of_body, sliding_bodies, Slice};
+use crate::slice::{sliding_bodies, Slice};
 use crate::slip::SlipPlane;
-use crate::strength::{base_strength, BaseStrength};
+use crate::strength::BaseStrength;
 use crate::water::Water;
 
 /// The two equilibrium conditions are met when the rest force and the
@@ -136,7 +136,7 @@ pub(crate) fn side_water(stage: &Stage, water: &Water, x: f64, y_base: f64) -> R
         if hi - lo <= 1e-9 {
             continue;
         }
-        let soil = Some(stage.geometry.polygons()[part.polygon].soil);
+        let soil = stage.geometry.polygons()[part.polygon].soil;
         let mut ys = vec![lo, hi];
         ys.extend(breaks.iter().copied().filter(|&y| y > lo && y < hi));
         ys.sort_by(f64::total_cmp);
@@ -147,10 +147,10 @@ pub(crate) fn side_water(stage: &Stage, water: &Water, x: f64, y_base: f64) -> R
             if dy <= 1e-9 {
                 continue;
             }
-            let mut u1 = water.pressure_in(soil, x, w[0] + 1e-9)?;
+            let mut u1 = stage.pore_pressure(water, soil, x, w[0] + 1e-9)?;
             for i in 0..n {
                 let (y1, y2) = (w[0] + dy * i as f64, w[0] + dy * (i + 1) as f64);
-                let u2 = water.pressure_in(soil, x, if i + 1 == n { w[1] - 1e-9 } else { y2 })?;
+                let u2 = stage.pore_pressure(water, soil, x, if i + 1 == n { w[1] - 1e-9 } else { y2 })?;
                 force += 0.5 * (u1 + u2) * dy;
                 moment += dy * (u1 * (2.0 * y1 + y2) + u2 * (y1 + 2.0 * y2)) / 6.0;
                 u1 = u2;
@@ -184,8 +184,8 @@ impl Body<'_> {
             force += r.h + fx;
             moment += (sl.x_mid - xo) * fy - (sl.base_mid - yo) * fx;
             moment -= sl.weight * (sl.x_weight - xo);
-            moment -= sl.water_vx - sl.water_v * xo;
-            moment -= sl.water_hy - sl.water_h * yo;
+            moment -= sl.top_vx() - sl.top_v() * xo;
+            moment -= sl.top_hy() - sl.top_h() * yo;
         }
         (force / self.scale_force, moment / self.scale_moment)
     }
@@ -213,22 +213,20 @@ pub fn spencer(stage: &Stage, plane: &SlipPlane, settings: &Settings) -> Result<
 
 fn spencer_body(stage: &Stage, plane: &SlipPlane, body: (f64, f64), settings: &Settings) -> Result<SpencerResult, Error> {
     settings.validate()?;
-    let extra: Vec<f64> = match plane {
-        SlipPlane::Polyline(line) => line.points().iter().map(|p| p.x).collect(),
-        SlipPlane::Circle(_) | SlipPlane::Dual(_) => Vec::new(),
-    };
-    let slices = slices_of_body(stage.geometry, plane, body, stage.water, settings.max_slice_width, &extra)?;
-    settings.check_body(&slices)?;
-    let mut strengths = Vec::with_capacity(slices.len());
-    for slice in &slices {
-        strengths.push(base_strength(stage.geometry, stage.water, stage.state, slice)?);
+    let slices = stage.slices(plane, body, settings)?;
+    if settings.min_base_angle > 0.0 {
+        let sharpest = slices.windows(2).map(|w| (w[1].alpha - w[0].alpha).abs()).fold(0.0, f64::max);
+        if 180.0 - sharpest.to_degrees() < settings.min_base_angle - 1e-9 {
+            return Err(Error::Rejected(Reject::TooSharp));
+        }
     }
+    let strengths = stage.strengths(&slices)?;
 
     // which way the loads push the body along its base
     let (mut driving, mut scale) = (0.0, 0.0);
     for sl in &slices {
-        driving += (sl.weight + sl.water_v) * sl.alpha.sin() - sl.water_h * sl.alpha.cos();
-        scale += sl.weight + sl.water_v.abs() + sl.water_h.abs();
+        driving += (sl.weight + sl.top_v()) * sl.alpha.sin() - sl.top_h() * sl.alpha.cos();
+        scale += sl.weight + sl.top_v().abs() + sl.top_h().abs();
     }
     if driving.abs() <= 1e-10 * scale {
         return Err(Error::Rejected(Reject::NoDrivingMoment));
@@ -237,6 +235,7 @@ fn spencer_body(stage: &Stage, plane: &SlipPlane, body: (f64, f64), settings: &S
     if settings.direction != Direction::Both && settings.direction != direction {
         return Err(Error::Rejected(Reject::WrongDirection));
     }
+    settings.check_zones(&slices, driving > 0.0)?;
     let s = if driving > 0.0 { 1.0 } else { -1.0 };
 
     // water pressure on the side of every slice: (force, force times height)
@@ -254,8 +253,8 @@ fn spencer_body(stage: &Stage, plane: &SlipPlane, body: (f64, f64), settings: &S
         .map(|(i, (sl, b))| {
             let alpha_d = s * sl.alpha;
             Row {
-                wv: sl.weight + sl.water_v,
-                h: sl.water_h - (sides[i + 1].0 - sides[i].0),
+                wv: sl.weight + sl.top_v(),
+                h: sl.top_h() - (sides[i + 1].0 - sides[i].0),
                 u: sl.u * sl.base_length,
                 cl: b.c * sl.base_length,
                 tan_phi: b.tan_phi,
@@ -367,7 +366,7 @@ fn spencer_body(stage: &Stage, plane: &SlipPlane, body: (f64, f64), settings: &S
         let (xm, ym) = (sl.x_mid, sl.base_mid);
         let m_left = (sl.x_left - xm) * s * tan_theta * e_left - (y_left - ym) * e_left;
         let m_water = -(mw_left - pw_left * ym) + (mw_right - pw_right * ym);
-        let m_ext = -sl.weight * (sl.x_weight - xm) - (sl.water_vx - sl.water_v * xm) - (sl.water_hy - sl.water_h * ym);
+        let m_ext = -sl.weight * (sl.x_weight - xm) - (sl.top_vx() - sl.top_v() * xm) - (sl.top_hy() - sl.top_h() * ym);
         let y_right = if e_right.abs() > 1e-9 * scale {
             ym + ((sl.x_right - xm) * s * tan_theta * e_right - m_left - m_water - m_ext) / e_right
         } else {
@@ -390,6 +389,18 @@ fn spencer_body(stage: &Stage, plane: &SlipPlane, body: (f64, f64), settings: &S
             water_right: pw_right,
         });
         (e_left, y_left) = (e_right, y_right);
+    }
+    if settings.min_thrust_inside > 0.0 && !thrust.is_empty() {
+        let inside = thrust
+            .iter()
+            .filter(|(x, y)| match (plane.y_at(*x), stage.geometry.surface_y(*x)) {
+                (Some(base), Some(top)) => *y >= base - 1e-9 && *y <= top + 1e-9,
+                _ => false,
+            })
+            .count();
+        if (inside as f64) < settings.min_thrust_inside * thrust.len() as f64 {
+            return Err(Error::Rejected(Reject::ThrustOutside));
+        }
     }
     Ok(SpencerResult {
         plane: plane.clone(),

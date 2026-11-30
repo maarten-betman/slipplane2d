@@ -158,7 +158,36 @@ Done: WP0 to WP8.
     leading spaces (`slip_planes_without_result`); fixed.
   - A coupled run is still Bishop only.
 
-Next: WP10.
+- WP10: uniform and line loads with spread and degrees of consolidation
+  (`Loads`), degrees of consolidation for the weight of a soil, stages
+  with the yield stress carried over (`StageData`, `Stage::history`),
+  forbidden lines, entry and exit zones, and for Spencer the angle
+  between slice bases and the share of the thrust line inside the body;
+  case file `[[load]]`, `[[line_load]]`, `[[consolidation]]`,
+  `[[forbidden_line]]`, `[[stage]]`; `stages.csv` and a directory per
+  stage; `examples/stages.toml` (L1, L2, S7, W3, T1, Q3). Done-when: hand
+  calculations per feature and the two-route test of tier 5; see
+  `benchmarks/README.md`.
+  What differs from the requirements or from D-Stability:
+  - S7: the yield stress carried over is the yield stress of the earlier
+    stage on its own effective stress, with its excess pore pressure,
+    not its stress "at full consolidation". Reason: a stage declared
+    20 % consolidated must not hand the strength of 100 % to the next.
+    **Ask the owner whether to keep this**; it is one line to change
+    (`StageData::yield_stress`).
+  - W3, L1: degrees of consolidation are per soil, not per layer.
+  - The state is not copied to the next stage in a case file; its yield
+    stress is. D-Stability lets every stage have its own state points.
+  - A leaning line load has its horizontal part in the equations;
+    D-Stability's (7.8) has not.
+  - Entry and exit zones are intervals of x. D-Stability's "circle
+    constraint zone" (X and width) was not looked at in detail.
+  - All stages share settings and search.
+  - Not done: ACADS 4 and 5 as case files, tree loads, earthquake.
+  - A coupled run is still Bishop only, and has no loads or forbidden
+    lines of its own.
+
+Next: WP11.
 
 Notes for later work packages:
 

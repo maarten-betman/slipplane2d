@@ -1,0 +1,157 @@
+# Embankment on peat and clay, built in two lifts: six stages in one file.
+#
+# The subsoil is that of examples/embankment.toml. Every stage is run with
+# the same search and gives its own factor of safety. A stage starts as a
+# copy of the stage before it (the first: of the top level of this file);
+# what it gives replaces that part whole:
+#
+#   surface with layer    the layers under a surface
+#   polygon               the polygons on top of them
+#   water                 phreatic line and reference lines
+#   load, line_load       the loads
+#   consolidation         degrees of consolidation under the weight of a soil
+#   forbidden_line        lines no slip plane may cross
+#
+# The state (POP, OCR or yield stress) is the exception: it belongs to the
+# stage that gives it. Later stages remember it through the yield stress,
+# which never drops below the yield stress an earlier stage had at the
+# same place.
+# Soil parameters are illustrative, not site data.
+#
+# Run with:  cargo run --release -- run examples/stages.toml
+
+surface = [[-40.0, 0.0], [40.0, 0.0]]
+
+[[soil]]
+name = "lift 1"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+# The second lift is a soil of its own, so that it can have its own
+# degrees of consolidation.
+[[soil]]
+name = "lift 2"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[soil]]
+name = "peat"
+gamma_unsat = 10.5
+gamma_sat = 10.5
+strength = { model = "shansep", s = 0.40, m = 0.85 }
+strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "shansep", s = 0.25, m = 0.80 }
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[layer]]
+soil = "peat"
+base = [[-40.0, -2.0], [40.0, -4.0]]
+
+[[layer]]
+soil = "clay"
+base = [[-40.0, -8.0], [40.0, -8.0]]
+
+[[layer]]
+soil = "sand"
+base = [[-40.0, -12.0], [40.0, -12.0]]
+
+[water]
+phreatic_level = -0.5
+
+# The ground as it is before the work: 10 kPa above its effective stress.
+[state]
+kind = "pop"
+[[state.point]]
+x = -30.0
+y = -1.5
+value = 10.0
+[[state.point]]
+x = -30.0
+y = -6.0
+value = 10.0
+
+[settings]
+method = "bishop"
+max_slice_width = 0.5
+direction = "right"
+min_depth = 2.0
+
+[search]
+xc = { min = 2.0, max = 20.0, n = 37 }
+yc = { min = 2.0, max = 16.0, n = 29 }
+tangent = { min = -8.0, max = -1.0, n = 15 }
+
+# 1. The ground before the work. It is nearly level, so its factor of
+#    safety is very high; the stage is here for its yield stress.
+[[stage]]
+name = "before"
+
+# 2. The first lift, 1.5 m, just placed: the peat has taken 20 % of its
+#    weight and the clay 10 %. The rest is excess pore pressure.
+[[stage]]
+name = "lift 1 placed"
+polygon = [{ soil = "lift 1", points = [[-10.0, 0.0], [10.0, 0.0], [7.0, 1.5], [-7.0, 1.5]] }]
+consolidation = [
+    { load = "lift 1", soil = "peat", degree = 20.0 },
+    { load = "lift 1", soil = "clay", degree = 10.0 },
+]
+
+# 3. Months later: no excess pore pressure left. An empty list replaces
+#    the degrees of the stage before; a soil that is not listed is fully
+#    consolidated.
+[[stage]]
+name = "lift 1 consolidated"
+consolidation = []
+
+# 4. The second lift, to 3 m, placed slowly: half of its weight has
+#    consolidated in the peat when it is complete, 30 % in the clay.
+[[stage]]
+name = "lift 2 placed"
+polygon = [
+    { soil = "lift 1", points = [[-10.0, 0.0], [10.0, 0.0], [7.0, 1.5], [-7.0, 1.5]] },
+    { soil = "lift 2", points = [[-7.0, 1.5], [7.0, 1.5], [4.0, 3.0], [-4.0, 3.0]] },
+]
+consolidation = [
+    { load = "lift 2", soil = "peat", degree = 50.0 },
+    { load = "lift 2", soil = "clay", degree = 30.0 },
+]
+
+[[stage]]
+name = "lift 2 consolidated"
+consolidation = []
+
+# 6. Traffic on the crest: 13 kPa over 5 m, spread under 30 degrees with
+#    the vertical. It comes and goes, so peat and clay do not consolidate
+#    under it: consolidation per soil, in per cent.
+[[stage]]
+name = "traffic"
+load = [{ x_start = -2.5, x_end = 2.5, q = 13.0, spread = 30.0, consolidation = { peat = 0.0, clay = 0.0 } }]
+
+# Other things a case or a stage can hold:
+#
+#   [[line_load]]             # kN per metre, on the surface or in the soil
+#   x = 0.0
+#   y = 3.0
+#   force = 50.0
+#   angle = 0.0               # with the vertical, positive leans towards +x
+#   spread = 30.0
+#
+#   [[forbidden_line]]        # a sheet pile wall: no slip plane crosses it
+#   points = [[9.0, 0.5], [9.0, -6.0]]
+#
+# and in [settings]:
+#
+#   entry_zone = [-4.0, 4.0]  # x of the end of the slip plane on the high side
+#   exit_zone = [10.0, 25.0]  # x of the end on the low side

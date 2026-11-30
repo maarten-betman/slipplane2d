@@ -91,9 +91,77 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 | `direction` | `"both"` | `"left"`, `"right"` or `"both"`; circles that slide the other way are skipped |
 | `min_depth` | 0 | Slip planes whose highest slice is lower than this are skipped; 0 is no check |
 | `min_length` | 0 | Slip planes shorter than this along their base are skipped; 0 is no check |
+| `entry_zone` | none | `[x_min, x_max]`: the end of the slip plane on the active (high) side must lie in it |
+| `exit_zone` | none | The same for the end on the passive side |
+| `min_base_angle` | 0 | Spencer only: smallest angle in degrees between two slice bases next to each other (180 is straight); 0 is no check |
+| `min_thrust_inside` | 0 | Spencer only: smallest share, 0 to 1, of the thrust line inside the body; 0 is no check |
 
 !!! warning
     In a slope of soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, with `F = tan(phi) / tan(slope)`. A search then ends on a sliver at the surface. Give `min_depth` to look for the deeper circles; the example does so, and a test shows what happens without it.
+
+## Loads, consolidation and forbidden lines
+
+```toml
+[[load]]                 # uniform load on the surface
+x_start = -2.5
+x_end = 2.5
+q = 13.0                 # kPa
+spread = 30.0            # degrees with the vertical, default 0
+consolidation = { peat = 0.0, clay = 0.0 }   # per soil, in per cent; a soil that is not named: 100
+
+[[line_load]]            # kN per metre, on the surface or in the soil
+x = 0.0
+y = 3.0
+force = 50.0
+angle = 0.0              # with the vertical, positive leans towards +x; default 0
+spread = 30.0            # default 0
+# consolidation = { ... } as for a load
+
+[[consolidation]]        # the weight of soil `load` has consolidated for `degree` per cent in `soil`
+load = "lift 1"
+soil = "peat"
+degree = 20.0
+
+[[forbidden_line]]       # no slip plane may cross it; it may be vertical
+points = [[9.0, 0.5], [9.0, -6.0]]
+```
+
+A load is a force on the slices it stands on, it raises the vertical stress below it over a width that grows with `spread`, and what a soil has not consolidated of it is excess pore pressure. See [loads and stages](../theory/loads-and-stages.md). Degrees of consolidation need `[water]`.
+
+!!! note
+    A line load without spread adds its stress in a column of 0.01 m, which no slice base meets in its middle: it then drives the slide but adds no stress. Give it a spread angle.
+
+## Stages
+
+```toml
+[[stage]]
+name = "lift 1 placed"
+polygon = [{ soil = "lift 1", points = [[-10.0, 0.0], [10.0, 0.0], [7.0, 1.5], [-7.0, 1.5]] }]
+consolidation = [
+    { load = "lift 1", soil = "peat", degree = 20.0 },
+    { load = "lift 1", soil = "clay", degree = 10.0 },
+]
+
+[[stage]]
+name = "lift 1 consolidated"
+consolidation = []
+```
+
+Without `[[stage]]` a case is one stage. With it, every stage is run with the same settings and the same slip circle, slip plane or search, and gives its own result.
+
+A stage starts as a copy of the stage before it; the first as a copy of the top level of the file. What a stage gives replaces that part whole:
+
+| Key in a stage | Replaces |
+| --- | --- |
+| `surface`, `layer` | the layers under a surface (give both) |
+| `polygon` | all polygons |
+| `water` | phreatic line and reference lines |
+| `load`, `line_load`, `consolidation`, `forbidden_line` | that list; `[]` empties it |
+| `state` | see below |
+
+`[state]` is the exception: it belongs to the stage that gives it and is not copied to the next. Later stages remember it through the yield stress, which never drops below the yield stress an earlier stage had at the same place. Give POP or OCR in the stage whose stress they belong to, usually the first.
+
+`name` is optional (`stage 1`, `stage 2`, ...), must be unique and has no slash or comma. A stage that ends without a slip plane is reported with its reason; the other stages are still run. `examples/stages.toml` is a complete case.
 
 ## Slip circle, slip plane or search
 
@@ -242,3 +310,12 @@ An Uplift-Van run writes:
 | `plane.csv` | The slip plane as the base points of its slices |
 | `overview.csv` | Only for a search: every slip plane (centres and tangent line) with its factor of safety or the reason it has none |
 | `polygons.csv`, `surface.csv`, `lines.csv` | As above |
+
+A case with loads or forbidden lines also writes `loads.csv`: one line per load and per segment of a forbidden line, for the plot script. `sigma_v` and `u` in `slices.csv` include the stress and the excess pore pressure of the loads.
+
+A case with more than one stage prints the summary of every stage and a table, and writes:
+
+| File | Content |
+| --- | --- |
+| `stages.csv` | One line per stage: number, name, directory, factor of safety, direction, or the reason it has no result |
+| `<number>_<name>/` | The files above for that stage; only the cross-section when the stage has no result. Draw one with `python3 scripts/plot.py out/6_traffic` |

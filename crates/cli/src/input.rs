@@ -8,11 +8,12 @@
 use crate::CliError;
 use serde::Deserialize;
 use slipplane2d::{
-    bishop, bishop_search, spencer, spencer_search, uplift_van, uplift_van_search, BishopGrid, BishopResult, Circle, Direction,
-    DualCircle, Error, Geometry, Interval, Layer, Optimiser, Polygon, Polyline, Range, ReferenceLine, SearchPoint, SearchResult,
-    Settings, SlipPlane, Soil, SpencerArea, SpencerResult, SpencerSearch, Stage, State, StateKind, StateLine, StatePoint, Strength,
-    UpliftVanArea, UpliftVanResult, UpliftVanSearch, Water,
+    bishop, bishop_search, forbidden_line, spencer, spencer_search, uplift_van, uplift_van_search, BishopGrid, BishopResult, Circle,
+    Direction, DualCircle, Error, Geometry, Interval, Layer, LineLoad, Loads, Optimiser, Polygon, Polyline, Range, ReferenceLine,
+    SearchPoint, SearchResult, Settings, SlipPlane, Soil, SoilConsolidation, SpencerArea, SpencerResult, SpencerSearch, Stage,
+    StageData, State, StateKind, StateLine, StatePoint, Strength, UniformLoad, UpliftVanArea, UpliftVanResult, UpliftVanSearch, Water,
 };
+use std::collections::BTreeMap;
 use std::path::Path;
 
 type Point = (f64, f64);
@@ -36,6 +37,70 @@ struct CaseFile {
     spencer_search: Option<SpencerSearchIn>,
     uplift_van: Option<UpliftVanIn>,
     uplift_van_search: Option<UpliftVanSearchIn>,
+    load: Option<Vec<UniformLoadIn>>,
+    line_load: Option<Vec<LineLoadIn>>,
+    consolidation: Option<Vec<ConsolidationIn>>,
+    forbidden_line: Option<Vec<ForbiddenLineIn>>,
+    #[serde(default)]
+    stage: Vec<StageIn>,
+}
+
+/// A stage: what it gives replaces that part of the stage before it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StageIn {
+    name: Option<String>,
+    surface: Option<Vec<Point>>,
+    layer: Option<Vec<LayerIn>>,
+    polygon: Option<Vec<PolygonIn>>,
+    water: Option<WaterIn>,
+    state: Option<StateIn>,
+    load: Option<Vec<UniformLoadIn>>,
+    line_load: Option<Vec<LineLoadIn>>,
+    consolidation: Option<Vec<ConsolidationIn>>,
+    forbidden_line: Option<Vec<ForbiddenLineIn>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UniformLoadIn {
+    x_start: f64,
+    x_end: f64,
+    q: f64,
+    #[serde(default)]
+    spread: f64,
+    /// soil name -> degree of consolidation in per cent
+    #[serde(default)]
+    consolidation: BTreeMap<String, f64>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LineLoadIn {
+    x: f64,
+    y: f64,
+    force: f64,
+    #[serde(default)]
+    angle: f64,
+    #[serde(default)]
+    spread: f64,
+    #[serde(default)]
+    consolidation: BTreeMap<String, f64>,
+}
+
+/// The weight of soil `load` is consolidated to `degree` per cent in `soil`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConsolidationIn {
+    load: String,
+    soil: String,
+    degree: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ForbiddenLineIn {
+    points: Vec<Point>,
 }
 
 /// One slip plane of two circles: the two centres and the tangent line.
@@ -170,21 +235,21 @@ impl From<StrengthIn> for Strength {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct LayerIn {
     soil: String,
     base: Vec<Point>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PolygonIn {
     soil: String,
     points: Vec<Point>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WaterIn {
     phreatic: Option<Vec<Point>>,
@@ -195,7 +260,7 @@ struct WaterIn {
     reference_line: Vec<ReferenceLineIn>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReferenceLineIn {
     line: Vec<Point>,
@@ -204,7 +269,7 @@ struct ReferenceLineIn {
     head_below: Option<Vec<Point>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StateKindIn {
     Pop,
@@ -212,7 +277,7 @@ enum StateKindIn {
     YieldStress,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StateIn {
     kind: StateKindIn,
@@ -222,7 +287,7 @@ struct StateIn {
     line: Vec<StateLineIn>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StatePointIn {
     x: f64,
@@ -230,7 +295,7 @@ struct StatePointIn {
     value: f64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StateLineIn {
     line: Vec<Point>,
@@ -281,6 +346,12 @@ pub(crate) struct SettingsIn {
     min_depth: f64,
     #[serde(default)]
     min_length: f64,
+    entry_zone: Option<Point>,
+    exit_zone: Option<Point>,
+    #[serde(default)]
+    min_base_angle: f64,
+    #[serde(default)]
+    min_thrust_inside: f64,
 }
 
 impl Default for SettingsIn {
@@ -291,6 +362,10 @@ impl Default for SettingsIn {
             direction: DirectionIn::Both,
             min_depth: 0.0,
             min_length: 0.0,
+            entry_zone: None,
+            exit_zone: None,
+            min_base_angle: 0.0,
+            min_thrust_inside: 0.0,
         }
     }
 }
@@ -354,8 +429,15 @@ impl SettingsIn {
             },
             min_depth: self.min_depth,
             min_length: self.min_length,
+            entry_zone: self.entry_zone,
+            exit_zone: self.exit_zone,
+            min_base_angle: self.min_base_angle,
+            min_thrust_inside: self.min_thrust_inside,
         };
         settings.validate()?;
+        if method != Method::Spencer && (settings.min_base_angle > 0.0 || settings.min_thrust_inside > 0.0) {
+            return Err(invalid("min_base_angle and min_thrust_inside are constraints of Spencer; the method is another".into()));
+        }
         Ok((settings, method))
     }
 }
@@ -385,12 +467,20 @@ pub enum Task {
     UpliftVanSearch(UpliftVanArea, Optimiser),
 }
 
-/// A case, ready to run.
+/// One stage of a case, ready to run.
 #[derive(Clone, Debug)]
 pub struct Case {
+    /// name of the stage
+    pub name: String,
     pub geometry: Geometry,
     pub water: Option<Water>,
     pub state: Option<State>,
+    /// loads and degrees of consolidation
+    pub loads: Loads,
+    /// lines no slip plane may cross
+    pub forbidden: Vec<Vec<slipplane2d::Point>>,
+    /// the stages before this one, for the yield stress
+    pub history: Vec<StageData>,
     pub settings: Settings,
     pub method: Method,
     pub task: Task,
@@ -462,56 +552,66 @@ fn spanning(name: &str, points: &[Point], geometry: &Geometry) -> Result<Polylin
     Ok(line)
 }
 
-impl Case {
-    pub fn load(path: &Path) -> Result<Self, CliError> {
-        let text = std::fs::read_to_string(path).map_err(|source| CliError::Io { path: path.to_path_buf(), source })?;
-        Self::from_toml(&text)
+/// The parts of a stage as the file gives them.
+struct Parts {
+    surface: Option<Vec<Point>>,
+    layer: Vec<LayerIn>,
+    polygon: Vec<PolygonIn>,
+    water: Option<WaterIn>,
+    state: Option<StateIn>,
+    load: Vec<UniformLoadIn>,
+    line_load: Vec<LineLoadIn>,
+    consolidation: Vec<ConsolidationIn>,
+    forbidden_line: Vec<ForbiddenLineIn>,
+}
+
+/// A stage in core types.
+struct Built {
+    geometry: Geometry,
+    water: Option<Water>,
+    state: Option<State>,
+    loads: Loads,
+    forbidden: Vec<Vec<slipplane2d::Point>>,
+}
+
+impl Parts {
+    /// Convert and check. `at` is put before every message ("stage 'x': ").
+    fn build(&self, soils: &[Soil], names: &[String], at: &str) -> Result<Built, CliError> {
+        self.build_plain(soils, names).map_err(|e| match e {
+            CliError::Model(Error::InvalidInput(msg)) if !at.is_empty() => invalid(format!("{at}{msg}")),
+            other => other,
+        })
     }
 
-    pub fn from_toml(text: &str) -> Result<Self, CliError> {
-        let file: CaseFile = toml::from_str(text).map_err(|e| CliError::Parse(e.to_string()))?;
-
-        let names: Vec<String> = file.soil.iter().map(|s| s.name.clone()).collect();
+    fn build_plain(&self, soils: &[Soil], names: &[String]) -> Result<Built, CliError> {
         let index = |name: &str, what: &str| {
             names.iter().position(|n| n == name).ok_or_else(|| invalid(format!("{what}: there is no soil '{name}'")))
         };
-        let soils: Vec<Soil> = file
-            .soil
-            .into_iter()
-            .map(|s| Soil {
-                name: s.name,
-                gamma_unsat: s.gamma_unsat,
-                gamma_sat: s.gamma_sat,
-                strength: s.strength.into(),
-                strength_above: s.strength_above.map(Into::into),
-            })
-            .collect();
-
         // geometry: layers under a surface, polygons, or both
         let mut polygons = Vec::new();
-        match (&file.surface, file.layer.is_empty()) {
+        match (&self.surface, self.layer.is_empty()) {
             (Some(surface), false) => {
                 let surface = Polyline::new("surface", surface)?;
                 let mut layers = Vec::new();
-                for (i, l) in file.layer.iter().enumerate() {
+                for (i, l) in self.layer.iter().enumerate() {
                     let name = format!("layer {i}");
                     layers.push(Layer { soil: index(&l.soil, &name)?, base: Polyline::new(&format!("{name}: base"), &l.base)? });
                 }
-                polygons.extend(Geometry::from_layers(soils.clone(), &surface, &layers)?.polygons().iter().cloned());
+                polygons.extend(Geometry::from_layers(soils.to_vec(), &surface, &layers)?.polygons().iter().cloned());
             }
             (None, true) => {}
             (Some(_), true) => return Err(invalid("a surface is given but no layers; give [[layer]] or leave the surface out".into())),
             (None, false) => return Err(invalid("layers are given but no surface".into())),
         }
-        for (i, p) in file.polygon.iter().enumerate() {
+        for (i, p) in self.polygon.iter().enumerate() {
             polygons.push(Polygon::new(index(&p.soil, &format!("polygon {i}"))?, &p.points));
         }
         if polygons.is_empty() {
             return Err(invalid("the case has no geometry: give a surface with [[layer]], or [[polygon]]".into()));
         }
-        let geometry = Geometry::new(soils, polygons)?;
+        let geometry = Geometry::new(soils.to_vec(), polygons)?;
 
-        let water = match file.water {
+        let water = match &self.water {
             None => None,
             Some(w) => {
                 let phreatic = match (&w.phreatic, w.phreatic_level) {
@@ -536,7 +636,7 @@ impl Case {
             }
         };
 
-        let state = match file.state {
+        let state = match &self.state {
             None => None,
             Some(s) => {
                 let kind = match s.kind {
@@ -555,6 +655,136 @@ impl Case {
                 Some(State::new(&geometry, kind, &points, lines)?)
             }
         };
+
+        let degrees = |map: &BTreeMap<String, f64>, what: &str| -> Result<Vec<(usize, f64)>, CliError> {
+            map.iter().map(|(soil, degree)| Ok((index(soil, what)?, *degree))).collect()
+        };
+        let mut loads = Loads::default();
+        for (i, l) in self.load.iter().enumerate() {
+            loads.uniform.push(UniformLoad {
+                x_start: l.x_start,
+                x_end: l.x_end,
+                q: l.q,
+                spread: l.spread,
+                consolidation: degrees(&l.consolidation, &format!("uniform load {i}: consolidation"))?,
+            });
+        }
+        for (i, l) in self.line_load.iter().enumerate() {
+            loads.line.push(LineLoad {
+                x: l.x,
+                y: l.y,
+                force: l.force,
+                angle: l.angle,
+                spread: l.spread,
+                consolidation: degrees(&l.consolidation, &format!("line load {i}: consolidation"))?,
+            });
+        }
+        for (i, c) in self.consolidation.iter().enumerate() {
+            let what = format!("consolidation {i}");
+            loads.consolidation.push(SoilConsolidation { load: index(&c.load, &what)?, soil: index(&c.soil, &what)?, degree: c.degree });
+        }
+        loads.validate(&geometry)?;
+        if !loads.is_empty() && water.is_none() && loads_have_degrees(&loads) {
+            return Err(invalid("degrees of consolidation are given but no water: excess pore pressure needs a phreatic line".into()));
+        }
+        let mut forbidden = Vec::new();
+        for line in &self.forbidden_line {
+            forbidden.push(forbidden_line(&line.points)?);
+        }
+        Ok(Built { geometry, water, state, loads, forbidden })
+    }
+}
+
+fn loads_have_degrees(loads: &Loads) -> bool {
+    !loads.consolidation.is_empty()
+        || loads.uniform.iter().any(|l| !l.consolidation.is_empty())
+        || loads.line.iter().any(|l| !l.consolidation.is_empty())
+}
+
+impl Case {
+    pub fn load(path: &Path) -> Result<Self, CliError> {
+        let text = std::fs::read_to_string(path).map_err(|source| CliError::Io { path: path.to_path_buf(), source })?;
+        Self::from_toml(&text)
+    }
+
+    /// A case with one stage. A file with more stages is refused: use
+    /// `stages_from_toml`.
+    pub fn from_toml(text: &str) -> Result<Self, CliError> {
+        let mut stages = Self::stages_from_toml(text)?;
+        if stages.len() != 1 {
+            return Err(invalid(format!("the case has {} stages where one is expected", stages.len())));
+        }
+        Ok(stages.remove(0))
+    }
+
+    /// All stages of the file `path`.
+    pub fn load_stages(path: &Path) -> Result<Vec<Self>, CliError> {
+        let text = std::fs::read_to_string(path).map_err(|source| CliError::Io { path: path.to_path_buf(), source })?;
+        Self::stages_from_toml(&text)
+    }
+
+    /// The stages of a case file, in order. Without `[[stage]]` there is
+    /// one, made of the top level of the file.
+    pub fn stages_from_toml(text: &str) -> Result<Vec<Self>, CliError> {
+        let file: CaseFile = toml::from_str(text).map_err(|e| CliError::Parse(e.to_string()))?;
+
+        let names: Vec<String> = file.soil.iter().map(|s| s.name.clone()).collect();
+        let soils: Vec<Soil> = file
+            .soil
+            .into_iter()
+            .map(|s| Soil {
+                name: s.name,
+                gamma_unsat: s.gamma_unsat,
+                gamma_sat: s.gamma_sat,
+                strength: s.strength.into(),
+                strength_above: s.strength_above.map(Into::into),
+            })
+            .collect();
+
+        // The parts of a stage as they stand in the file. A stage starts
+        // with those of the stage before it; the first with the top level.
+        let mut parts = Parts {
+            surface: file.surface,
+            layer: file.layer,
+            polygon: file.polygon,
+            water: file.water,
+            state: file.state,
+            load: file.load.unwrap_or_default(),
+            line_load: file.line_load.unwrap_or_default(),
+            consolidation: file.consolidation.unwrap_or_default(),
+            forbidden_line: file.forbidden_line.unwrap_or_default(),
+        };
+        let mut built: Vec<(String, Built)> = Vec::new();
+        if file.stage.is_empty() {
+            built.push(("stage 1".to_string(), parts.build(&soils, &names, "")?));
+        }
+        for (i, stage) in file.stage.into_iter().enumerate() {
+            let name = stage.name.unwrap_or_else(|| format!("stage {}", i + 1));
+            if name.trim().is_empty() || name.contains(['/', '\\', ',', '\n']) {
+                return Err(invalid(format!("stage {}: the name '{name}' is empty or has a slash, a comma or a line break", i + 1)));
+            }
+            if built.iter().any(|(other, _)| *other == name) {
+                return Err(invalid(format!("two stages are named '{name}'")));
+            }
+            if stage.surface.is_some() || stage.layer.is_some() {
+                parts.surface = stage.surface;
+                parts.layer = stage.layer.unwrap_or_default();
+            }
+            parts.polygon = stage.polygon.unwrap_or(parts.polygon);
+            parts.water = stage.water.or(parts.water);
+            // The state belongs to the stage that gives it; later stages
+            // get its yield stress through the history. Only the first
+            // stage takes the state of the top level.
+            if i > 0 || stage.state.is_some() {
+                parts.state = stage.state;
+            }
+            parts.load = stage.load.unwrap_or(parts.load);
+            parts.line_load = stage.line_load.unwrap_or(parts.line_load);
+            parts.consolidation = stage.consolidation.unwrap_or(parts.consolidation);
+            parts.forbidden_line = stage.forbidden_line.unwrap_or(parts.forbidden_line);
+            let stage_built = parts.build(&soils, &names, &format!("stage '{name}': "))?;
+            built.push((name, stage_built));
+        }
 
         let (settings, method) = file.settings.checked()?;
 
@@ -624,11 +854,36 @@ impl Case {
         } else {
             return Err(invalid("the case does not say what to compute".into()));
         };
-        Ok(Case { geometry, water, state, settings, method, task })
+        let mut history: Vec<StageData> = Vec::new();
+        let mut cases = Vec::new();
+        for (name, b) in built {
+            let data = StageData { geometry: b.geometry.clone(), water: b.water.clone(), loads: b.loads.clone(), state: b.state.clone() };
+            cases.push(Case {
+                name,
+                geometry: b.geometry,
+                water: b.water,
+                state: b.state,
+                loads: b.loads,
+                forbidden: b.forbidden,
+                history: history.clone(),
+                settings,
+                method,
+                task: task.clone(),
+            });
+            history.push(data);
+        }
+        Ok(cases)
     }
 
     pub fn stage(&self) -> Stage<'_> {
-        Stage { geometry: &self.geometry, water: self.water.as_ref(), state: self.state.as_ref() }
+        Stage {
+            geometry: &self.geometry,
+            water: self.water.as_ref(),
+            state: self.state.as_ref(),
+            loads: (!self.loads.is_empty()).then_some(&self.loads),
+            history: &self.history,
+            forbidden: &self.forbidden,
+        }
     }
 
     /// Run a Bishop case. A case with another method is refused: use `solve`.

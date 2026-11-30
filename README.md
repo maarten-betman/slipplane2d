@@ -9,8 +9,9 @@ strength that the settlement model computed, at every load stage.
 Uplift-Van and Spencer with a search for the slip plane, work from a TOML
 case file, with Mohr-Coulomb, SHANSEP and Su table strength and pore
 pressure from head lines, and so does the coupled run on an isotache1d
-settlement case (work packages 0 to 9 of the plan). Stages, loads and the
-Python package are not there yet.
+settlement case, with loads, degrees of consolidation, construction stages
+and constraints on the slip plane (work packages 0 to 10 of the plan). The
+Python package and Monte Carlo are not there yet.
 
 ```
 cargo run --release -- run examples/embankment.toml
@@ -39,6 +40,16 @@ python3 scripts/plot.py out uplift.png
 ```
 
 ![Example: dike on soft clay over sand, slip plane with a horizontal part](docs/assets/figures/uplift.png)
+
+Stages in one file: an embankment in two lifts, with degrees of
+consolidation and a traffic load.
+
+```
+cargo run --release -- run examples/stages.toml
+python3 scripts/plot.py out/6_traffic stages.png
+```
+
+![Example: the last of six stages, traffic on the embankment](docs/assets/figures/stages.png)
 
 Planned:
 
@@ -71,6 +82,7 @@ interface.
 - [`docs/theory/bishop.md`](docs/theory/bishop.md): Bishop, the grid search and its checks
 - [`docs/theory/uplift-van.md`](docs/theory/uplift-van.md): Uplift-Van, its search and its checks
 - [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
+- [`docs/theory/loads-and-stages.md`](docs/theory/loads-and-stages.md): loads, degrees of consolidation, stages and constraints
 - [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
 

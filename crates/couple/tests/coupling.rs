@@ -7,7 +7,8 @@ use isotache1d::{
     Bottom, Consolidation, Material, Precon, Section, SectionLayer, SectionState, StrainType, StripLoad, YieldStress,
 };
 use slipplane2d::{
-    base_strength, slices, BaseStrength, BishopGrid, Direction, Model, Range, Settings, Slice, SlipPlane, Strength, GAMMA_W,
+    base_strength, bishop, bishop_search, slices, BaseStrength, BishopGrid, Direction, Loads, Model, Range, Settings, Slice,
+    SlipPlane, SoilConsolidation, Stage, State, StateKind, StatePoint, Strength, Water, GAMMA_W,
 };
 use slipplane_couple::*;
 
@@ -319,7 +320,7 @@ fn factor_of_safety_drops_at_a_lift_and_recovers() {
         tangent: Range { min: -9.0, max: -1.0, n: 9 },
         move_grid: true,
     };
-    let settings = Settings { max_slice_width: 0.5, direction: Direction::Right, min_depth: 2.0, min_length: 0.0 };
+    let settings = Settings { max_slice_width: 0.5, direction: Direction::Right, min_depth: 2.0, ..Settings::default() };
     let res = coupled_run(&section, &[45.0, 89.0, 365.0, 10_000.0], &grid, &coupling, &search, &settings).unwrap();
 
     let moments: Vec<Moment> = res.stages.iter().map(|s| s.moment).collect();
@@ -422,7 +423,7 @@ fn a_ramp_gives_a_stage_at_its_end() {
         tangent: Range { min: -4.0, max: -2.0, n: 2 },
         move_grid: false,
     };
-    let settings = Settings { max_slice_width: 0.5, direction: Direction::Both, min_depth: 0.0, min_length: 0.0 };
+    let settings = Settings { max_slice_width: 0.5, ..Settings::default() };
     let res = coupled_run(&section, &[50.0], &grid, &wide_coupling(), &search, &settings).unwrap();
     let moments: Vec<Moment> = res.stages.iter().map(|s| s.moment).collect();
     assert_eq!(moments, [Moment::Before(30.0), Moment::Time]);
@@ -433,4 +434,89 @@ fn a_ramp_gives_a_stage_at_its_end() {
     // all of the fill is there, on a surface that has settled a little
     let top = res.stages[0].model.geometry.surface_y(0.0).unwrap();
     assert!(top > 1.5 && top < 2.0);
+}
+
+/// The stage of a coupled run once more as a plain stability stage, on
+/// the same settled geometry: the pore pressure from the phreatic line
+/// and a degree of consolidation per piece of soil under the weight of
+/// the fill, the yield stress from one state point per piece. Both are
+/// set to the values of the settlement run at the middle of the piece.
+fn plain_route(model: &StageModel) -> (Water, Loads, State) {
+    let g = &model.geometry;
+    let water = Water::new(model.water.phreatic().clone());
+    let fills: Vec<usize> = (0..g.soils().len()).filter(|&i| g.soils()[i].name.starts_with("fill")).collect();
+    let (mut loads, mut points) = (Loads::default(), Vec::new());
+    for (ip, polygon) in g.polygons().iter().enumerate() {
+        if fills.contains(&polygon.soil) {
+            continue;
+        }
+        let n = polygon.points.len() as f64;
+        let (x, y) = polygon.points.iter().fold((0.0, 0.0), |c, p| (c.0 + p.x / n, c.1 + p.y / n));
+        assert_eq!(g.polygon_at(x, y), Some(ip), "the middle of a piece lies in it");
+        // excess pore pressure of the settlement run, and the effective
+        // weight of the fill above the point
+        let level = water.level(x).unwrap();
+        let excess = model.water.pore_pressure(g, x, y).unwrap() - GAMMA_W * (level - y).max(0.0);
+        let mut fill = 0.0;
+        for part in g.column(x) {
+            let soil = &g.soils()[g.polygons()[part.polygon].soil];
+            if fills.contains(&g.polygons()[part.polygon].soil) {
+                let dry = (part.y_top - part.y_bot.max(level)).max(0.0);
+                let wet = (part.y_top.min(level) - part.y_bot).max(0.0);
+                fill += soil.gamma_unsat * dry + (soil.gamma_sat - GAMMA_W) * wet;
+            }
+        }
+        let degree = if fill > 1.0 { (100.0 * (1.0 - excess / fill)).clamp(0.0, 100.0) } else { 100.0 };
+        for &load in &fills {
+            if degree < 100.0 && !loads.consolidation.iter().any(|c: &SoilConsolidation| (c.load, c.soil) == (load, polygon.soil)) {
+                loads.consolidation.push(SoilConsolidation { load, soil: polygon.soil, degree });
+            }
+        }
+        if g.soils()[polygon.soil].strength.is_undrained() {
+            let value = model.other_state.yield_stress(ip, polygon.soil, x, y, 0.0).unwrap().max(model.state.yield_stress(ip, polygon.soil, x, y, 0.0).unwrap());
+            points.push(StatePoint { x, y, value });
+        }
+    }
+    loads.validate(g).unwrap();
+    let state = State::new(g, StateKind::YieldStress, &points, Vec::new()).unwrap();
+    (water, loads, state)
+}
+
+/// Tier 5 of the requirements: the same case by two routes. Route one is
+/// the coupled stage, with the strength from the stress of the slices
+/// (`SuStress::Slices`) so that both routes use the same formula. Route
+/// two is `plain_route`. Accepted: 3 % on the critical circle of route
+/// one and on the lowest factor of safety of a search, set from what a
+/// value per piece of at most 1 m can give against a field.
+#[test]
+fn a_plain_case_with_the_values_of_the_settlement_run_gives_the_same() {
+    let section = example_section();
+    let coupling = Coupling { su_stress: SuStress::Slices, ..example_coupling() };
+    let grid = BishopGrid {
+        xc: Range { min: 4.0, max: 20.0, n: 17 },
+        yc: Range { min: 3.5, max: 15.5, n: 13 },
+        tangent: Range { min: -9.0, max: -1.0, n: 9 },
+        move_grid: true,
+    };
+    let settings = Settings { max_slice_width: 0.5, direction: Direction::Right, min_depth: 2.0, ..Settings::default() };
+    let xs = coupling.verticals(&section).unwrap();
+    // half-way the consolidation after the second lift, and at the end
+    let times = [200.0, 10_000.0];
+    let res = section.run(&xs, &times, EXAMPLE_DT0, EXAMPLE_GROWTH, EXAMPLE_DT_MAX).unwrap();
+    for (it, t) in times.iter().enumerate() {
+        let model = build_stage(&section, &res.state(&section, it).unwrap(), &coupling).unwrap();
+        let (water, loads, state) = plain_route(&model);
+        let coupled = model.stage();
+        let plain = Stage::new(&model.geometry).with_water(&water).with_loads(&loads).with_state(&state);
+        if it == 0 {
+            let mean = loads.consolidation.iter().map(|c| c.degree).sum::<f64>() / loads.consolidation.len() as f64;
+            assert!(loads.consolidation.len() > 50 && mean > 10.0 && mean < 90.0, "t = {t}: {} degrees, mean {mean}", loads.consolidation.len());
+        }
+        let a = bishop_search(&coupled, &grid, &settings).unwrap();
+        let b = bishop_search(&plain, &grid, &settings).unwrap();
+        assert!((b.best.fs / a.best.fs - 1.0).abs() < 0.03, "t = {t}: search {} coupled, {} plain", a.best.fs, b.best.fs);
+        let same = bishop(&plain, a.best.circle, &settings).unwrap();
+        assert!((same.fs / a.best.fs - 1.0).abs() < 0.03, "t = {t}: circle {} coupled, {} plain", a.best.fs, same.fs);
+        println!("t = {t}: coupled {:.4}, plain search {:.4}, plain on the same circle {:.4}", a.best.fs, b.best.fs, same.fs);
+    }
 }

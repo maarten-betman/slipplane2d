@@ -8,7 +8,8 @@ its slices and, for a search, the centres that were tried, coloured by
 their factor of safety. For Spencer: the slip plane, the thrust line and,
 for a search, the slip planes that were tried. For Uplift-Van: the slip
 plane with its two centres and bars and, for a search, the centres that
-were tried. Needs matplotlib.
+were tried. Loads and forbidden lines are drawn when the case has them.
+For a case with stages, give the directory of one stage. Needs matplotlib.
 """
 
 import csv
@@ -157,6 +158,28 @@ def draw(fig, ax, out_dir, title=None):
         ax.plot([xc], [yc], marker="+", color="#b03030", markersize=10, zorder=4)
         ax.plot([arc_x[0], xc, arc_x[-1]], [arc_y[0], yc, arc_y[-1]], color="#b03030", linewidth=0.5, linestyle=":")
         method = "Bishop"
+
+    # loads and forbidden lines, when the case has them
+    loads = out / "loads.csv"
+    if loads.exists():
+        height = 0.06 * (max(y for _, y in surface) - min(p[1] for _, pts in polygons.values() for p in pts))
+        labels = set()
+        for row in rows(loads):
+            x1, y1, x2, y2 = (float(row[k]) for k in ("x1", "y1", "x2", "y2"))
+            kind = row["kind"]
+            label = None if kind in labels else {"uniform": "load", "line": "line load", "forbidden": "forbidden line"}[kind]
+            labels.add(kind)
+            if kind == "forbidden":
+                ax.plot([x1, x2], [y1, y2], color="#111111", linewidth=2.2, label=label)
+            elif kind == "uniform":
+                ax.fill([x1, x2, x2, x1], [y1, y2, y2 + height, y1 + height], facecolor="#7b3fa0", alpha=0.55, edgecolor="#7b3fa0", label=label)
+                ax.annotate(f"{float(row['magnitude']):g} kPa", (0.5 * (x1 + x2), max(y1, y2) + height), ha="center", va="bottom", fontsize=8, color="#7b3fa0")
+            else:
+                angle = math.radians(float(row["angle_deg"]))
+                tail = (x1 - 2.5 * height * math.sin(angle), y1 + 2.5 * height * math.cos(angle))
+                ax.annotate("", (x1, y1), tail, arrowprops=dict(arrowstyle="-|>", color="#7b3fa0", linewidth=1.6))
+                ax.plot([], [], color="#7b3fa0", linewidth=1.6, label=label)
+                ax.annotate(f"{float(row['magnitude']):g} kN/m", tail, ha="center", va="bottom", fontsize=8, color="#7b3fa0")
 
     ax.set_aspect("equal")
     ax.set_xlabel("x [m]")

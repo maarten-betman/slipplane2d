@@ -284,6 +284,18 @@ pub fn base_strength(
     state: Option<&State>,
     slice: &Slice,
 ) -> Result<BaseStrength, Error> {
+    base_strength_from(geometry, water, state, slice, 0.0)
+}
+
+/// `base_strength` with a yield stress that is at least `floor`: the
+/// effective vertical stress an earlier stage had at this point.
+pub(crate) fn base_strength_from(
+    geometry: &Geometry,
+    water: Option<&Water>,
+    state: Option<&State>,
+    slice: &Slice,
+    floor: f64,
+) -> Result<BaseStrength, Error> {
     let soil = &geometry.soils()[slice.soil];
     let (x, y) = (slice.x_mid, slice.base_mid);
     let above = match water {
@@ -312,9 +324,12 @@ pub fn base_strength(
         sigma_v_eff,
         sigma_y,
     };
-    let yield_stress = || match state {
-        Some(state) => state.yield_stress(slice.polygon, slice.soil, x, y, sigma_v_eff),
-        None => Ok(sv),
+    let yield_stress = || -> Result<f64, Error> {
+        Ok(match state {
+            Some(state) => state.yield_stress(slice.polygon, slice.soil, x, y, sigma_v_eff)?,
+            None => sv,
+        }
+        .max(floor))
     };
     if let (true, Some((field, soils))) = (strength.is_undrained(), state.and_then(|s| s.su_field.as_ref())) {
         if soils.contains(&slice.soil) {

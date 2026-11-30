@@ -12,10 +12,11 @@
 //! For an undrained soil `tau_i = su_i`.
 
 use crate::error::{positive, require, Error, Reject};
-use crate::geometry::Geometry;
+use crate::geometry::{Geometry, Point, TOL_GAP};
+use crate::load::{Loads, StageData};
 use crate::slice::{slices_of_body, sliding_bodies, Slice};
 use crate::slip::{Circle, SlipPlane};
-use crate::strength::{base_strength, BaseStrength, State};
+use crate::strength::{base_strength_from, BaseStrength, State};
 use crate::water::Water;
 use std::collections::HashMap;
 
@@ -31,6 +32,23 @@ pub struct Stage<'a> {
     pub geometry: &'a Geometry,
     pub water: Option<&'a Water>,
     pub state: Option<&'a State>,
+    /// loads and degrees of consolidation
+    pub loads: Option<&'a Loads>,
+    /// The stages before this one. The yield stress at a point is never
+    /// below the yield stress an earlier stage had there, which is at
+    /// least its effective vertical stress.
+    pub history: &'a [StageData],
+    /// Lines no slip plane may cross (a sheet pile wall, a structure).
+    pub forbidden: &'a [Vec<Point>],
+}
+
+/// A forbidden line from its points: at least two, finite, no two in a
+/// row at the same place. It may be vertical.
+pub fn forbidden_line(points: &[(f64, f64)]) -> Result<Vec<Point>, Error> {
+    require(points.len() >= 2, || format!("forbidden line: a line needs at least 2 points, got {}", points.len()))?;
+    require(points.iter().all(|p| p.0.is_finite() && p.1.is_finite()), || "forbidden line: a coordinate is not finite".to_string())?;
+    require(points.windows(2).all(|w| w[0] != w[1]), || "forbidden line: two points in a row are at the same place".to_string())?;
+    Ok(points.iter().map(|&(x, y)| Point::new(x, y)).collect())
 }
 
 /// The direction the body slides in.
@@ -56,6 +74,18 @@ pub struct Settings {
     pub min_depth: f64,
     /// Smallest length of a slip plane along its base [m]. 0: no check.
     pub min_length: f64,
+    /// The entry point, the end of the slip plane on the active (high)
+    /// side, must have its x in this interval. `None`: no check.
+    pub entry_zone: Option<(f64, f64)>,
+    /// The same for the exit point, the end on the passive side.
+    pub exit_zone: Option<(f64, f64)>,
+    /// Spencer only: the angle between two slice bases next to each
+    /// other must be at least this [degrees]; 180 is a straight line.
+    /// 0: no check.
+    pub min_base_angle: f64,
+    /// Spencer only: at least this share (0 to 1) of the points of the
+    /// thrust line must lie inside the body. 0: no check.
+    pub min_thrust_inside: f64,
 }
 
 impl Settings {
@@ -68,6 +98,19 @@ impl Settings {
         })?;
         require(self.min_length.is_finite() && self.min_length >= 0.0, || {
             format!("the minimum length must be zero or more, got {}", self.min_length)
+        })?;
+        for (zone, name) in [(self.entry_zone, "entry"), (self.exit_zone, "exit")] {
+            if let Some((lo, hi)) = zone {
+                require(lo.is_finite() && hi.is_finite() && hi >= lo, || {
+                    format!("the {name} zone must run from a lower to a higher x, got {lo} to {hi}")
+                })?;
+            }
+        }
+        require((0.0..=180.0).contains(&self.min_base_angle), || {
+            format!("the minimum angle between slice bases must be from 0 to 180 degrees, got {}", self.min_base_angle)
+        })?;
+        require((0.0..=1.0).contains(&self.min_thrust_inside), || {
+            format!("the share of the thrust line inside the body must be from 0 to 1, got {}", self.min_thrust_inside)
         })
     }
 }
@@ -84,11 +127,33 @@ impl Settings {
         }
         Ok(())
     }
+
+    /// The entry and the exit zone, once the direction of sliding is
+    /// known: `left` when the body slides to the left.
+    pub(crate) fn check_zones(&self, slices: &[Slice], left: bool) -> Result<(), Error> {
+        let (first, last) = (slices[0].x_left, slices[slices.len() - 1].x_right);
+        let (entry, exit) = if left { (last, first) } else { (first, last) };
+        for (zone, x) in [(self.entry_zone, entry), (self.exit_zone, exit)] {
+            if zone.is_some_and(|(lo, hi)| x < lo || x > hi) {
+                return Err(Error::Rejected(Reject::OutsideZone));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { max_slice_width: 0.5, direction: Direction::Both, min_depth: 0.0, min_length: 0.0 }
+        Settings {
+            max_slice_width: 0.5,
+            direction: Direction::Both,
+            min_depth: 0.0,
+            min_length: 0.0,
+            entry_zone: None,
+            exit_zone: None,
+            min_base_angle: 0.0,
+            min_thrust_inside: 0.0,
+        }
     }
 }
 
@@ -176,20 +241,16 @@ fn bishop_body(
     settings: &Settings,
 ) -> Result<BishopResult, Error> {
     settings.validate()?;
-    let s = slices_of_body(stage.geometry, plane, body, stage.water, settings.max_slice_width, &[])?;
-    settings.check_body(&s)?;
-    let mut strengths = Vec::with_capacity(s.len());
-    for slice in &s {
-        strengths.push(base_strength(stage.geometry, stage.water, stage.state, slice)?);
-    }
+    let s = stage.slices(plane, body, settings)?;
+    let strengths = stage.strengths(&s)?;
 
     // clockwise about the centre: positive turns the body to the left
     let (mut driving, mut scale) = (0.0, 0.0);
     for slice in &s {
         let weight = slice.weight * (slice.x_weight - circle.xc);
-        let water = slice.water_vx - slice.water_v * circle.xc + slice.water_hy - slice.water_h * circle.yc;
+        let water = slice.top_vx() - slice.top_v() * circle.xc + slice.top_hy() - slice.top_h() * circle.yc;
         driving += weight + water;
-        scale += (slice.weight + slice.water_v.abs() + slice.water_h.abs()) * circle.r;
+        scale += (slice.weight + slice.top_v().abs() + slice.top_h().abs()) * circle.r;
     }
     if driving.abs() <= 1e-10 * scale {
         return Err(Error::Rejected(Reject::NoDrivingMoment));
@@ -198,6 +259,7 @@ fn bishop_body(
     if settings.direction != Direction::Both && settings.direction != direction {
         return Err(Error::Rejected(Reject::WrongDirection));
     }
+    settings.check_zones(&s, driving > 0.0)?;
     let sign = if driving > 0.0 { 1.0 } else { -1.0 };
 
     let resisting = |fs: f64| -> f64 {
@@ -446,7 +508,70 @@ pub fn bishop_search(stage: &Stage, grid: &BishopGrid, settings: &Settings) -> R
 
 impl<'a> Stage<'a> {
     pub fn new(geometry: &'a Geometry) -> Self {
-        Stage { geometry, water: None, state: None }
+        Stage { geometry, water: None, state: None, loads: None, history: &[], forbidden: &[] }
+    }
+
+    pub fn with_loads(mut self, loads: &'a Loads) -> Self {
+        self.loads = Some(loads);
+        self
+    }
+
+    pub fn with_history(mut self, history: &'a [StageData]) -> Self {
+        self.history = history;
+        self
+    }
+
+    pub fn with_forbidden(mut self, forbidden: &'a [Vec<Point>]) -> Self {
+        self.forbidden = forbidden;
+        self
+    }
+
+    /// The slices of one body above a slip plane, with the loads of the
+    /// stage on them. A slip plane that crosses a forbidden line, or that
+    /// fails `min_depth` or `min_length`, is rejected.
+    pub(crate) fn slices(&self, plane: &SlipPlane, body: (f64, f64), settings: &Settings) -> Result<Vec<Slice>, Error> {
+        for line in self.forbidden {
+            let mut xs = Vec::new();
+            for w in line.windows(2) {
+                plane.crossings(w[0], w[1], &mut xs);
+            }
+            if xs.iter().any(|&x| x >= body.0 - TOL_GAP && x <= body.1 + TOL_GAP) {
+                return Err(Error::Rejected(Reject::CrossesForbiddenLine));
+            }
+        }
+        let edges = self.loads.map(Loads::edges).unwrap_or_default();
+        let mut slices = slices_of_body(self.geometry, plane, body, self.water, settings.max_slice_width, &edges)?;
+        if let Some(loads) = self.loads {
+            loads.apply(self.geometry, self.water, &mut slices)?;
+        }
+        settings.check_body(&slices)?;
+        Ok(slices)
+    }
+
+    /// Strength at the base of every slice, with the yield stress that
+    /// the earlier stages left.
+    pub(crate) fn strengths(&self, slices: &[Slice]) -> Result<Vec<BaseStrength>, Error> {
+        let mut out = Vec::with_capacity(slices.len());
+        for slice in slices {
+            let mut floor: f64 = 0.0;
+            for earlier in self.history {
+                if let Some(stress) = earlier.yield_stress(slice.x_mid, slice.base_mid)? {
+                    floor = floor.max(stress);
+                }
+            }
+            out.push(base_strength_from(self.geometry, self.water, self.state, slice, floor)?);
+        }
+        Ok(out)
+    }
+
+    /// Pore pressure at a point in `soil`, with the excess pore pressure
+    /// of the loads.
+    pub(crate) fn pore_pressure(&self, water: &Water, soil: usize, x: f64, y: f64) -> Result<f64, Error> {
+        let excess = match self.loads {
+            Some(loads) => loads.excess(self.geometry, Some(water), soil, x, y)?,
+            None => 0.0,
+        };
+        Ok(water.pressure_in(Some(soil), x, y)? + excess)
     }
 
     pub fn with_water(mut self, water: &'a Water) -> Self {

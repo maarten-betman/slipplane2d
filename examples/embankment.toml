@@ -94,7 +94,7 @@ value = 10.0
 # value = [[-40.0, 15.0], [40.0, 15.0]]    # [x, value] points
 
 [settings]
-method = "bishop"           # the only method so far
+method = "bishop"           # or "uplift_van" (examples/uplift.toml) or "spencer" (validation/acads/3a.toml)
 max_slice_width = 0.5       # m
 direction = "right"         # "left", "right" or "both"; the section is nearly symmetric, so look at one side
 # Without a minimum depth the search ends on a thin sliver of the sand

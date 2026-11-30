@@ -13,6 +13,10 @@
 //! `thrust.csv` the thrust line, and `overview.csv` every slip plane of a
 //! search with its points.
 //!
+//! A case with loads or forbidden lines also writes `loads.csv`. A case
+//! with more than one stage writes `stages.csv` and the files of every
+//! stage in a directory of its own, `<number>_<name>`.
+//!
 //! An Uplift-Van run: `result.csv` with the two centres, the tangent line
 //! and the forces on the two bars, `slices.csv` as for Bishop with the
 //! part of the slip plane a slice lies on, `plane.csv`, and `overview.csv`
@@ -227,7 +231,32 @@ pub fn lines_csv(case: &Case) -> String {
     s
 }
 
-fn write_files(dir: &Path, files: Vec<(&str, String)>) -> Result<Vec<PathBuf>, CliError> {
+/// The loads and the forbidden lines of a case, for the plot script:
+/// one line per load, and one per segment of a forbidden line.
+pub fn loads_csv(case: &Case) -> Option<String> {
+    if case.loads.uniform.is_empty() && case.loads.line.is_empty() && case.forbidden.is_empty() {
+        return None;
+    }
+    let mut s = String::from("kind,x1,y1,x2,y2,magnitude,angle_deg,spread_deg\n");
+    let top = |x: f64| case.geometry.surface_y(x).unwrap_or(f64::NAN);
+    for l in &case.loads.uniform {
+        let _ = writeln!(s, "uniform,{},{},{},{},{},0,{}", l.x_start, top(l.x_start), l.x_end, top(l.x_end), l.q, l.spread);
+    }
+    for l in &case.loads.line {
+        let _ = writeln!(s, "line,{},{},{},{},{},{},{}", l.x, l.y, l.x, l.y, l.force, l.angle, l.spread);
+    }
+    for line in &case.forbidden {
+        for w in line.windows(2) {
+            let _ = writeln!(s, "forbidden,{},{},{},{},,,", w[0].x, w[0].y, w[1].x, w[1].y);
+        }
+    }
+    Some(s)
+}
+
+fn write_files(dir: &Path, case: &Case, mut files: Vec<(&str, String)>) -> Result<Vec<PathBuf>, CliError> {
+    if let Some(loads) = loads_csv(case) {
+        files.push(("loads.csv", loads));
+    }
     std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
     let mut written = Vec::new();
     for (name, text) in files {
@@ -416,7 +445,7 @@ pub fn write_spencer(dir: &Path, case: &Case, outcome: &SpencerOutcome) -> Resul
     if let Some(overview) = spencer_overview_csv(outcome) {
         files.push(("overview.csv", overview));
     }
-    write_files(dir, files)
+    write_files(dir, case, files)
 }
 
 /// What `run` prints for an Uplift-Van case.
@@ -549,7 +578,7 @@ pub fn write_uplift_van(dir: &Path, case: &Case, outcome: &UpliftVanOutcome) -> 
     if let Some(overview) = uplift_van_overview_csv(outcome) {
         files.push(("overview.csv", overview));
     }
-    write_files(dir, files)
+    write_files(dir, case, files)
 }
 
 /// The summary of a result, by its method.
@@ -574,6 +603,7 @@ pub fn write_answer(dir: &Path, case: &Case, answer: &Answer) -> Result<Vec<Path
 pub fn write_section(dir: &Path, case: &Case) -> Result<Vec<PathBuf>, CliError> {
     write_files(
         dir,
+        case,
         vec![("polygons.csv", polygons_csv(case)), ("surface.csv", surface_csv(case)), ("lines.csv", lines_csv(case))],
     )
 }
@@ -590,5 +620,88 @@ pub fn write_all(dir: &Path, case: &Case, outcome: &Outcome) -> Result<Vec<PathB
     if let Some(overview) = overview_csv(outcome) {
         files.push(("overview.csv", overview));
     }
-    write_files(dir, files)
+    write_files(dir, case, files)
+}
+
+/// Run every stage. A stage without a slip plane (`Rejected`,
+/// `NoSlipPlane`) has its reason instead of a result; other errors stop
+/// the run.
+pub fn solve_stages(stages: &[Case]) -> Result<Vec<Result<Answer, String>>, CliError> {
+    let mut out = Vec::with_capacity(stages.len());
+    for stage in stages {
+        out.push(match stage.solve() {
+            Ok(answer) => Ok(answer),
+            Err(CliError::Model(e @ (slipplane2d::Error::Rejected(_) | slipplane2d::Error::NoSlipPlane(_)))) => Err(e.to_string()),
+            Err(other) => return Err(other),
+        });
+    }
+    Ok(out)
+}
+
+/// What `run` prints for a case with more than one stage: the summary of
+/// every stage, then the table.
+pub fn stages_summary(stages: &[Case], answers: &[Result<Answer, String>]) -> String {
+    let mut s = String::new();
+    for (i, (stage, answer)) in stages.iter().zip(answers).enumerate() {
+        let _ = writeln!(s, "stage {}: {}", i + 1, stage.name);
+        match answer {
+            Ok(answer) => {
+                for line in answer_summary(stage, answer).lines() {
+                    let _ = writeln!(s, "  {line}");
+                }
+            }
+            Err(why) => {
+                let _ = writeln!(s, "  no result: {why}");
+            }
+        }
+    }
+    let _ = writeln!(s, "{:>5}  {:<24} {:>8}", "stage", "name", "F");
+    for (i, (stage, answer)) in stages.iter().zip(answers).enumerate() {
+        let fs = answer.as_ref().map_or("-".to_string(), |a| format!("{:.3}", a.fs()));
+        let _ = writeln!(s, "{:>5}  {:<24} {:>8}", i + 1, stage.name, fs);
+    }
+    s
+}
+
+/// `stages.csv`: one line per stage.
+pub fn stages_csv(stages: &[Case], answers: &[Result<Answer, String>]) -> String {
+    let mut s = String::from("stage,name,directory,factor_of_safety,direction,reason\n");
+    for (i, (stage, answer)) in stages.iter().zip(answers).enumerate() {
+        let dir = stage_directory(i, stage);
+        let _ = match answer {
+            Ok(answer) => {
+                let d = match answer {
+                    Answer::Bishop(o) => o.best.direction,
+                    Answer::Spencer(o) => o.best.direction,
+                    Answer::UpliftVan(o) => o.best.direction,
+                };
+                writeln!(s, "{},{},{},{},{},", i + 1, stage.name, dir, answer.fs(), direction(d))
+            }
+            Err(why) => writeln!(s, "{},{},{},,,{}", i + 1, stage.name, dir, why.replace(',', ";")),
+        };
+    }
+    s
+}
+
+/// Directory of a stage inside the output directory: its number and its
+/// name, with what is not a letter, a digit, `-` or `_` replaced by `_`.
+pub fn stage_directory(index: usize, stage: &Case) -> String {
+    let name: String = stage.name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    format!("{}_{}", index + 1, name)
+}
+
+/// Write `stages.csv` and a directory per stage; returns the paths.
+pub fn write_stages(dir: &Path, stages: &[Case], answers: &[Result<Answer, String>]) -> Result<Vec<PathBuf>, CliError> {
+    std::fs::create_dir_all(dir).map_err(|source| CliError::Io { path: dir.to_path_buf(), source })?;
+    let path = dir.join("stages.csv");
+    std::fs::write(&path, stages_csv(stages, answers)).map_err(|source| CliError::Io { path: path.clone(), source })?;
+    let mut written = vec![path];
+    for (i, (stage, answer)) in stages.iter().zip(answers).enumerate() {
+        let sub = dir.join(stage_directory(i, stage));
+        written.extend(match answer {
+            Ok(answer) => write_answer(&sub, stage, answer)?,
+            Err(_) => write_section(&sub, stage)?,
+        });
+    }
+    Ok(written)
 }

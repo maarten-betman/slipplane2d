@@ -10,10 +10,11 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP9 are done: geometry, slices, water, strength, Bishop
-with the grid search, Uplift-Van and Spencer with their search, the case
-file and the command line program, and the coupled run on an isotache1d
-settlement case. WP6 (the state that
+**Status:** WP0 to WP10 are done: geometry, slices, water, strength, Bishop
+with the grid search, Uplift-Van and Spencer with their search, loads,
+degrees of consolidation, stages and constraints, the case file and the
+command line program, and the coupled run on an isotache1d settlement
+case. WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -48,6 +49,9 @@ Cargo workspace, as isotache1d.
     (`uplift_van`), its search area and search (`uplift_van_search`)
   - `src/optimise.rs` the seeded optimiser of the two searches
     (differential evolution), not public
+  - `src/load.rs`     uniform and line loads (`Loads`), excess pore
+    pressure from degrees of consolidation, what a stage hands to the
+    next (`StageData`)
   - `src/slip.rs`     slip planes: circle, two circles with a horizontal
     part (`DualCircle`) or polyline
   - `src/slice.rs`    where a slip plane cuts the soil (`sliding_bodies`) and
@@ -66,7 +70,9 @@ Cargo workspace, as isotache1d.
     against the infinite slope, Fredlund and Krahn and ACADS 3, and its
     optimiser against brute force (`spencer.rs`), Uplift-Van against
     Bishop, a hand calculation, the submerged weight and brute force
-    (`uplift.rs`), one test per validation rule
+    (`uplift.rs`), loads, consolidation, the yield stress through
+    stages and the constraints by hand (`loads.rs`), one test per
+    validation rule
     and per reason to reject (`validation.rs`)
 - `crates/couple` (`slipplane-couple`): a stage of the stability model
   from a state of an isotache1d run; depends on `core` and on the
@@ -90,6 +96,9 @@ Cargo workspace, as isotache1d.
     `bad_spencer_cases()` for a Spencer case and
     `bad_uplift_van_cases()` for an Uplift-Van case), and `check`
     against `run`
+  - `tests/stages.rs` the staged example, its files, one entry per rule
+    of loads, stages and constraints (its own `bad_cases()`), `check`
+    against `run`
   - `tests/coupled.rs` the coupled example (its factors of safety), its
     files, one entry per rule of the coupling file (`bad_couplings()`),
     `--check` against a run
@@ -99,6 +108,9 @@ Cargo workspace, as isotache1d.
   head, Uplift-Van with its search; a CLI test holds its factor of
   safety (1.064) and that Bishop gives more;
   `docs/assets/figures/uplift.png` is its figure
+- `examples/stages.toml`: an embankment in two lifts as six stages, with
+  degrees of consolidation and a traffic load; a CLI test holds its
+  factors of safety; `docs/assets/figures/stages.png` is its last stage
 - `examples/coupled/`: `settlement.toml` (an isotache1d case: an
   embankment in three lifts) and `coupling.toml`, with every key
   commented; a CLI test holds its factors of safety
@@ -114,6 +126,8 @@ Cargo workspace, as isotache1d.
   `docs/theory/bishop.md`: Bishop, the grid search and its checks;
   `docs/theory/uplift-van.md`: Uplift-Van, its search and its checks;
   `docs/theory/spencer.md`: Spencer, its search and its checks;
+  `docs/theory/loads-and-stages.md`: loads, consolidation, stages and
+  constraints;
   `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/case-file.md`: the case file, the commands and the
   output files; `docs/guide/coupled.md`: the coupled run, the coupling
@@ -149,7 +163,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9, 17 and 18 in WP10. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -197,8 +211,8 @@ and tested.
    above it on the geometry of the stage: unsaturated unit weight above
    the phreatic line, saturated below, zero above the surface
    (`Geometry::total_vertical_stress`), plus `GAMMA_W` times the depth of
-   free water above it (`Slice::sigma_v`). Spread loads (WP10) are added
-   to it. On a vertical boundary the column just right
+   free water above it (`Slice::sigma_v`). The stress of the loads of
+   the stage is added to it (see 17). On a vertical boundary the column just right
    of it counts.
 7. **Rejected, never repaired.** A slip plane is rejected (`Reject`) when
    it cuts off no soil, leaves the model through a side or the base, does
@@ -210,7 +224,9 @@ and tested.
    several bodies is not rejected: every body is computed and the lowest
    factor of safety counts (D-Stability takes the largest body; do not
    go back to that, it misses the critical circle of a steep slope, see
-   `taylor_stability_numbers`). Forbidden lines follow in WP10.
+   `taylor_stability_numbers`). A slip plane that crosses a forbidden
+   line of the stage inside its body is rejected too
+   (`CrossesForbiddenLine`); a forbidden line may be vertical.
 8. **Coupled strength.** In a coupled run `su` of a soil with SHANSEP
    comes from the effective vertical stress and the yield stress of the
    cells of isotache1d (`su = S * sig_eff^(1-m) * sigma_y^m`, a field),
@@ -254,6 +270,13 @@ and tested.
     high; `min_length`: the sum of the base lengths must be at least
     this. Both are 0 (off) by default and then change nothing. A slip
     plane that fails is rejected (`TooShallow`, `TooShort`), per body.
+    `entry_zone` and `exit_zone` are intervals of x for the end of the
+    body on the active side (the right end for sliding to the left) and
+    on the passive side (`OutsideZone`). Spencer only:
+    `min_base_angle`, the angle between two slice bases next to each
+    other is at least this, 180 being straight (`TooSharp`), and
+    `min_thrust_inside`, the share of the points of the thrust line
+    inside the body (`ThrustOutside`). All off by default.
 13. **Case file.** `check` and `run` refuse the same files with the same
     message: everything a run can reject as input is checked when the
     file is read. That is why water lines must span the whole model in a
@@ -340,6 +363,35 @@ and tested.
     tangent line), each in its interval, with the optimiser of 15; a
     slip plane with the right centre left of the left one has no
     result; a fixed value is never on a bound.
+
+17. **Loads and degrees of consolidation.** A uniform load is a
+    vertical force on every slice it stands on, at the middle of the
+    part on that slice; a line load is a force on the slice it stands
+    on when it lies on or above the slip plane, `F cos(angle)` down and
+    `F sin(angle)` towards +x, `angle` with the vertical and positive
+    towards +x (`Slice::load_v` and so on; the methods use `top_v()`,
+    free water and loads together). Load edges are slice boundaries.
+    The stress below a load is that of the D-Stability manual (9.6,
+    9.9), with `MIN_SPREAD_WIDTH` = 0.01 m, added to `sigma_v` at the
+    middle of the base. Excess pore pressure at a point in a soil,
+    below the phreatic line only: `(1 - U)` times the stress of each
+    load, plus `(1 - U)` times the effective weight (unsaturated above
+    the phreatic level, submerged below) of each soil above the point,
+    `U` per pair of soils; a soil that is not named has 100 %. It is
+    added to `u` of the slice and to the pore water on the sides of
+    slices and on the bars; not in a soil with a pore pressure field.
+    Do not make the force on the slices the spread stress: a load must
+    equal a block of soil of the same weight
+    (`a_load_is_a_block_of_soil_with_the_same_weight`).
+18. **Stages.** The yield stress at the base of a slice is at least
+    the yield stress every earlier stage had at that point (same
+    coordinates): what that stage's state gives on its own effective
+    vertical stress, loads and excess pore pressure included, and at
+    least that stress (`StageData::yield_stress`). Where the earlier
+    stage had no soil it leaves nothing. In a case file a stage is a
+    copy of the one before it with the parts it gives replaced whole;
+    the state is not copied. A stage without a slip plane is reported
+    and is not an error when the case has more than one stage.
 
 ## Branches
 
