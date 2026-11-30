@@ -432,7 +432,7 @@ impl Geometry {
                     }
                 }
                 ys.sort_by(|a, b| a[0].total_cmp(&b[0]));
-                for pair in ys.chunks_exact(2) {
+                for pair in ys.as_chunks::<2>().0 {
                     stretches.push((pair[0], pair[1], ip));
                 }
             }
@@ -627,7 +627,7 @@ impl Geometry {
                 }
             }
             ys.sort_by(f64::total_cmp);
-            for pair in ys.chunks_exact(2) {
+            for pair in ys.as_chunks::<2>().0 {
                 if pair[1] - pair[0] > TOL {
                     out.push(ColumnPart { y_top: pair[1], y_bot: pair[0], polygon: ip });
                 }
