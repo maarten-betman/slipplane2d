@@ -104,6 +104,26 @@ A coupled run has a stage at:
 
 The factor of safety is lowest at the second and third kind and rises in between, while the soil consolidates.
 
+## Loads and lines that are not in the settlement case
+
+A coupled run can carry loads of its own (traffic on the crest) and forbidden lines (a sheet pile wall). They are put on every stage after it is built:
+
+- A uniform load keeps its x. A line load stands on the settled surface at its x.
+- A degree of consolidation is given per soil of the settlement case and holds for every piece of that soil in the stage.
+- Where a soil has not consolidated under such a load, `(1 - U)` times the stress of the load is added to the pore pressure of the settlement run. The field of the settlement run has the weight of the soil and the fill in it, and knows nothing of these loads.
+- The loads do not settle the soil and do not raise its yield stress.
+- A forbidden line keeps its coordinates; it does not settle.
+
+With the strength from the settlement run (`su_stress = "settlement"`) an undrained soil has the same strength with and without the load. With the strength from the slices, a load that is not consolidated leaves the effective stress as it was (a test holds this to 1e-9), and a consolidated load raises it by the stress of the load.
+
+## Methods
+
+Any of the three methods can search a coupled stage. The factor of safety "with the other choice of `su_stress`" is that of the same slip plane, whatever the method. On the example at 200 days, with the strength from the slices:
+
+- Uplift-Van with two equal circles on the critical circle of Bishop gives Bishop's factor of safety, within 0.1 %;
+- Spencer on that circle is within 5 % of Bishop;
+- the slip planes that the Uplift-Van and Spencer searches find give the same factor of safety, within 3 %, on a plain stage that has the values of the settlement run as degrees of consolidation and state points.
+
 ## Limits
 
 - **No lateral deformation.** The geometry moves only vertically. A low factor of safety is exactly where a 1D settlement model underestimates settlement and where the real toe moves outwards.

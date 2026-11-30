@@ -205,8 +205,25 @@ Done: WP0 to WP8.
     requirement C17 (the coupling links the crates instead), the points
     of every slip plane of a Spencer search.
 
-Next: WP11b (the coupled run with all methods, loads and constraints),
-which the owner asked for on 2026-11-30, then WP12 and WP13.
+- WP11b (asked for by the owner on 2026-11-30): a coupled run searches
+  with any of the three methods (`Search`, `Found`,
+  `coupled_run_with`), carries loads that are not in the settlement
+  case and forbidden lines (`Extras`, `StageModel::add_extras`), and
+  takes entry and exit zones from its settings; coupling file
+  `settings.method`, `[uplift_van_search]`, `[spencer_search]`,
+  `[[load]]`, `[[line_load]]`, `[[forbidden_line]]`; Python
+  `CoupledResult.method`. Done-when: each against a plain stage on the
+  same settled geometry, and the example unchanged with Bishop.
+  - `Loads::excess` changed: the excess pore pressure of a load is now
+    added in a soil with a pore pressure field too (only the excess of
+    the weight of soil is left out there). No case file could have a
+    field, so no result of a plain case changes.
+  - `StageResult::search` is now a method (Bishop only); the field is
+    `found`.
+  - Not done: loads of the coupling file that settle the soil (put them
+    in the settlement case), a search area that follows the settlement.
+
+Next: WP12 and WP13.
 
 Notes for later work packages:
 

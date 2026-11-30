@@ -58,7 +58,7 @@ fn example_reproduces_its_regression_values() {
         let (a, b) = (s.fs().unwrap(), s.fs_other.unwrap());
         assert!((a - b).abs() < 0.02 * a, "t = {}: {a} and {b}", s.t);
     }
-    assert!(res.stages.iter().all(|s| !s.search.as_ref().unwrap().on_edge()));
+    assert!(res.stages.iter().all(|s| !s.search().unwrap().on_edge()));
 
     let summary = coupled::summary(&case, &res);
     assert!(summary.contains("lowest factor of safety 1.165 at t = 140.000 days"), "{summary}");
@@ -80,7 +80,7 @@ fn example_reproduces_its_regression_values() {
         assert!(dir.join("stage_3").join(name).exists(), "{name}");
     }
     let routes = std::fs::read_to_string(dir.join("stage_3/strength_routes.csv")).unwrap();
-    assert_eq!(routes.lines().count(), 1 + res.stages[3].search.as_ref().unwrap().best.slices.len());
+    assert_eq!(routes.lines().count(), 1 + res.stages[3].search().unwrap().best.slices.len());
     assert!(routes.contains("su_field") && routes.contains("shansep"));
 }
 
@@ -118,6 +118,18 @@ fn bad_couplings() -> Vec<(String, &'static str)> {
         (swap("max_slice_width = 0.5", "max_slice_width = 0.0"), "slice width"),
         (swap("n = 17", "n = 0"), "at least one"),
         (swap("[search]", "[zoeken]"), "zoeken"),
+        (swap("direction = \"right\"", "direction = \"right\"\nmethod = \"spencer\""), "give the search of the method and no other"),
+        (format!("{ok}\n[spencer_search]\npoint = [{{ from = [0.0, 0.0], to = [1.0, 0.0] }}, {{ from = [5.0, 0.0], to = [9.0, 0.0] }}]\n"), "give the search of the method and no other"),
+        (swap("direction = \"right\"", "direction = \"right\"\nmin_base_angle = 120.0"), "constraints of Spencer"),
+        (swap("direction = \"right\"", "direction = \"right\"\nentry_zone = [3.0, 1.0]"), "entry zone"),
+        (format!("{ok}\n[[load]]\nx_start = -2.0\nx_end = 2.0\nq = 13.0\nconsolidation = {{ loam = 0.0 }}\n"), "names soil 'loam'"),
+        (format!("{ok}\n[[load]]\nx_start = -2.0\nx_end = 2.0\nq = -13.0\n"), "magnitude must be positive"),
+        (format!("{ok}\n[[load]]\nx_start = -2.0\nx_end = 200.0\nq = 13.0\n"), "outside the model"),
+        (format!("{ok}\n[[load]]\nx_start = -2.0\nx_end = 2.0\nq = 13.0\nconsolidation = {{ clay = 101.0 }}\n"), "between 0 and 100"),
+        (format!("{ok}\n[[line_load]]\nx = 0.0\ny = 3.0\nforce = 50.0\n"), "unknown field"),
+        (format!("{ok}\n[[line_load]]\nx = 0.0\nforce = 50.0\nangle = 95.0\n"), "angle with the vertical"),
+        (format!("{ok}\n[[line_load]]\nx = 300.0\nforce = 50.0\n"), "outside the stability model"),
+        (format!("{ok}\n[[forbidden_line]]\npoints = [[9.0, 0.5]]\n"), "at least 2 points"),
     ]
 }
 
@@ -171,7 +183,7 @@ fn check_and_run_refuse_the_same_files() {
     let out = String::from_utf8_lossy(&ok.stdout);
     assert!(out.contains("ok (2 layers, 3 loads, 45 verticals, 7 times, a search of 2210 circles per stage)"), "{out}");
 
-    for (i, (bad, needle)) in bad_couplings().into_iter().enumerate().take(4) {
+    for (i, (bad, needle)) in bad_couplings().into_iter().enumerate().filter(|(i, _)| *i < 4 || *i >= 19) {
         let path = dir.join(format!("bad{i}.toml"));
         std::fs::write(&path, bad).unwrap();
         let check = slipplane(&["coupled", good_s.to_str().unwrap(), path.to_str().unwrap(), "--check"]);
@@ -184,4 +196,48 @@ fn check_and_run_refuse_the_same_files() {
     let missing = slipplane(&["coupled", "no-such-file.toml", good_c.to_str().unwrap(), "--check"]);
     assert!(!missing.status.success() && String::from_utf8_lossy(&missing.stderr).contains("no-such-file.toml"));
     assert!(matches!(CoupledCase::load(Path::new("no-such-file.toml"), &good_c), Err(CliError::Io { .. })));
+}
+
+/// Uplift-Van with a load and a sheet pile wall in a coupled run, from
+/// the coupling file to the files of a stage.
+#[test]
+fn the_other_methods_loads_and_forbidden_lines_from_the_file() {
+    let text = coupling();
+    let start = text.find("[search]").unwrap();
+    let end = text.find("# The search above").unwrap();
+    let with = format!(
+        "{}[uplift_van_search]\nleft = {{ x = [2.0, 12.0], y = [4.0, 14.0] }}\nright = {{ x = [6.0, 16.0], y = [4.0, 14.0] }}\n\
+         tangent = [-9.0, -2.0]\nseed = 1\npopulation = 16\ngenerations = 12\n\n\
+         [[load]]\nx_start = -2.0\nx_end = 2.0\nq = 13.0\nspread = 30.0\nconsolidation = {{ peat = 0.0, clay = 0.0 }}\n\n\
+         [[line_load]]\nx = 0.0\nforce = 20.0\n\n[[forbidden_line]]\npoints = [[20.0, 0.5], [20.0, -3.0]]\n{}",
+        &text[..start],
+        &text[end..]
+    )
+    .replace("max_slice_width = 0.5", "max_slice_width = 0.5\nmethod = \"uplift_van\"")
+    .replace("# times = [60.0, 400.0]", "times = [400.0]");
+    let case = CoupledCase::from_toml(&settlement(), &with).unwrap();
+    assert_eq!(case.method, slipplane_cli::Method::UpliftVan);
+    assert_eq!((case.extras.uniform.len(), case.extras.line.len(), case.extras.forbidden.len()), (1, 1, 1));
+    let res = case.run().unwrap();
+    let last = res.stages.last().unwrap();
+    assert!(last.fs().unwrap() > 0.8 && last.fs().unwrap() < 1.6, "{:?}", last.fs());
+    // the line load stands on the settled crest
+    let line = &last.model.loads.line[0];
+    assert!((line.y - last.model.geometry.surface_y(0.0).unwrap()).abs() < 1e-12 && line.y < 5.6);
+
+    let summary = slipplane_cli::coupled::summary(&case, &res);
+    assert!(summary.contains("Uplift-Van, search") && summary.contains("slip plane, from x to x"), "{summary}");
+    let dir = scratch("coupled-uplift");
+    slipplane_cli::coupled::write_all(&dir, &case, &res).unwrap();
+    let stage = dir.join(format!("stage_{}", res.stages.len() - 1));
+    let result = std::fs::read_to_string(stage.join("result.csv")).unwrap();
+    assert!(result.lines().nth(1).unwrap().starts_with("uplift_van,"));
+    let loads = std::fs::read_to_string(stage.join("loads.csv")).unwrap();
+    assert_eq!(loads.lines().count(), 4, "{loads}");
+    assert!(loads.contains("uniform,-2,") && loads.contains("line,0,") && loads.contains("forbidden,20,0.5,20,-3"));
+    assert!(stage.join("strength_routes.csv").exists() && stage.join("plane.csv").exists());
+    let stages = std::fs::read_to_string(dir.join("stages.csv")).unwrap();
+    // no circle in the table of another method than Bishop
+    assert!(stages.lines().last().unwrap().contains(",,,,"), "{stages}");
+    let _ = std::fs::remove_dir_all(dir);
 }

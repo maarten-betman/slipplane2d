@@ -100,14 +100,18 @@ fn execute(cli: Cli) -> Result<(), CliError> {
             let c = CoupledCase::load(&settlement, &coupling)?;
             if check {
                 println!(
-                    "{} with {}: ok ({} layers, {} loads, {} verticals, {} times, a search of {} circles per stage)",
+                    "{} with {}: ok ({} layers, {} loads, {} verticals, {} times, a search of {} per stage)",
                     settlement.display(),
                     coupling.display(),
                     c.section.layers.len(),
                     c.section.loads.len(),
                     c.xs.len(),
                     c.times.len(),
-                    c.search.xc.n * c.search.yc.n * c.search.tangent.n
+                    match &c.search {
+                        slipplane_couple::Search::Bishop(g) => format!("{} circles", g.xc.n * g.yc.n * g.tangent.n),
+                        slipplane_couple::Search::UpliftVan(_, o) | slipplane_couple::Search::Spencer(_, o) =>
+                            format!("{} slip planes", o.population * (o.generations + 1)),
+                    }
                 );
                 return Ok(());
             }

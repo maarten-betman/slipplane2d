@@ -7,8 +7,9 @@ use isotache1d::{
     Bottom, Consolidation, Material, Precon, Section, SectionLayer, SectionState, StrainType, StripLoad, YieldStress,
 };
 use slipplane2d::{
-    base_strength, bishop, bishop_search, slices, BaseStrength, BishopGrid, Direction, Loads, Model, Range, Settings, Slice,
-    SlipPlane, SoilConsolidation, Stage, State, StateKind, StatePoint, Strength, Water, GAMMA_W,
+    base_strength, bishop, bishop_search, forbidden_line, slices, spencer, uplift_van, BaseStrength, BishopGrid, Direction,
+    DualCircle, Interval, Loads, Model, Optimiser, Range, SearchPoint, Settings, Slice, SlipPlane, SoilConsolidation, SpencerArea,
+    Stage, StageData, State, StateKind, StatePoint, Strength, UniformLoad, UpliftVanArea, Water, GAMMA_W,
 };
 use slipplane_couple::*;
 
@@ -519,4 +520,180 @@ fn a_plain_case_with_the_values_of_the_settlement_run_gives_the_same() {
         assert!((same.fs / a.best.fs - 1.0).abs() < 0.03, "t = {t}: circle {} coupled, {} plain", a.best.fs, same.fs);
         println!("t = {t}: coupled {:.4}, plain search {:.4}, plain on the same circle {:.4}", a.best.fs, b.best.fs, same.fs);
     }
+}
+
+fn example_grid() -> BishopGrid {
+    BishopGrid {
+        xc: Range { min: 4.0, max: 20.0, n: 17 },
+        yc: Range { min: 3.5, max: 15.5, n: 13 },
+        tangent: Range { min: -9.0, max: -1.0, n: 9 },
+        move_grid: true,
+    }
+}
+
+fn to_the_right() -> Settings {
+    Settings { max_slice_width: 0.5, direction: Direction::Right, min_depth: 2.0, ..Settings::default() }
+}
+
+fn example_time_grid() -> TimeGrid {
+    TimeGrid { dt0: EXAMPLE_DT0, growth: EXAMPLE_GROWTH, dt_max: EXAMPLE_DT_MAX, t_end: None }
+}
+
+/// Uplift-Van and Spencer on the stages of a coupled run. Each is held
+/// against something else on the same settled stage: two equal circles
+/// against Bishop, Spencer on Bishop's circle against Bishop, and both
+/// searches against the plain route of the two-route test.
+#[test]
+fn the_other_methods_run_on_a_coupled_stage() {
+    let section = example_section();
+    let coupling = Coupling { su_stress: SuStress::Slices, ..example_coupling() };
+    let (grid, settings, none) = (example_time_grid(), to_the_right(), Extras::default());
+    let times = [200.0];
+    let last = |res: &CoupledResult| res.stages.last().unwrap().clone();
+    let b = last(&coupled_run(&section, &times, &grid, &coupling, &example_grid(), &settings).unwrap());
+    let circle = b.search().unwrap().best.circle;
+    let stage = b.model.stage();
+
+    // identities on the coupled stage, with its pore pressure field
+    let twice = DualCircle { xl: circle.xc, yl: circle.yc, xr: circle.xc, yr: circle.yc, tangent: circle.yc - circle.r };
+    let u = uplift_van(&stage, twice, &settings).unwrap();
+    assert!((u.fs / b.fs().unwrap() - 1.0).abs() < 1e-3, "two equal circles {} against Bishop {}", u.fs, b.fs().unwrap());
+    let s = spencer(&stage, &SlipPlane::Circle(circle), &settings).unwrap();
+    assert!((s.fs / b.fs().unwrap() - 1.0).abs() < 0.05, "Spencer {} on the circle of Bishop {}", s.fs, b.fs().unwrap());
+
+    // the searches
+    let optimiser = Optimiser { seed: 1, population: 24, generations: 40 };
+    let area = UpliftVanArea {
+        xl: Interval { min: 6.0, max: 16.0 },
+        yl: Interval { min: 4.0, max: 14.0 },
+        xr: Interval { min: 2.0, max: 12.0 },
+        yr: Interval { min: 4.0, max: 14.0 },
+        tangent: Interval { min: -9.0, max: -2.0 },
+    };
+    // the body slides to the right: the active circle is the left one
+    let area = UpliftVanArea { xl: area.xr, yl: area.yr, xr: area.xl, yr: area.yl, ..area };
+    let van = last(&coupled_run_with(&section, &times, &grid, &coupling, &Search::UpliftVan(area, optimiser), &settings, &none).unwrap());
+    let Some(Found::UpliftVan(found)) = &van.found else { panic!("no Uplift-Van result") };
+    // the two-circle slip plane can do what one circle does, and more
+    assert!(found.best.fs < b.fs().unwrap() * 1.02 && found.best.fs > b.fs().unwrap() * 0.8, "{} against {}", found.best.fs, b.fs().unwrap());
+    assert!(van.fs_other.is_some() && van.search().is_none());
+    let (water, loads, state) = plain_route(&van.model);
+    let plain = Stage::new(&van.model.geometry).with_water(&water).with_loads(&loads).with_state(&state);
+    let same = uplift_van(&plain, found.best.plane, &settings).unwrap();
+    assert!((same.fs / found.best.fs - 1.0).abs() < 0.03, "Uplift-Van: {} coupled, {} plain", found.best.fs, same.fs);
+
+    let line = |x1: f64, y1: f64, x2: f64, y2: f64| SearchPoint { from: (x1, y1), to: (x2, y2) };
+    let area = SpencerArea { points: vec![line(-4.0, 0.0, 4.0, 0.0), line(3.0, -1.0, 3.0, -8.0), line(10.0, -1.0, 10.0, -8.0), line(11.0, 0.0, 25.0, 0.0)] };
+    let sp = last(&coupled_run_with(&section, &times, &grid, &coupling, &Search::Spencer(area, optimiser), &settings, &none).unwrap());
+    let Some(Found::Spencer(found)) = &sp.found else { panic!("no Spencer result") };
+    assert!((found.best.fs / b.fs().unwrap() - 1.0).abs() < 0.10, "Spencer {} against Bishop {}", found.best.fs, b.fs().unwrap());
+    let same = spencer(&plain, &found.best.plane, &settings).unwrap();
+    assert!((same.fs / found.best.fs - 1.0).abs() < 0.03, "Spencer: {} coupled, {} plain", found.best.fs, same.fs);
+}
+
+/// A load that is not in the settlement case: traffic on the crest, not
+/// consolidated in peat and clay.
+#[test]
+fn an_extra_load_acts_on_every_stage() {
+    let section = example_section();
+    let coupling = Coupling { su_stress: SuStress::Slices, ..example_coupling() };
+    let (grid, settings) = (example_time_grid(), to_the_right());
+    let traffic = |degrees: Vec<(String, f64)>| Extras {
+        uniform: vec![ExtraUniform { x_start: -2.0, x_end: 2.0, q: 15.0, spread: 0.0, consolidation: degrees }],
+        ..Extras::default()
+    };
+    let undrained = traffic(vec![("peat".into(), 0.0), ("clay".into(), 0.0)]);
+    let search = Search::Bishop(example_grid());
+    let times = [200.0, 10_000.0];
+    let free = coupled_run_with(&section, &times, &grid, &coupling, &search, &settings, &Extras::default()).unwrap();
+    let loaded = coupled_run_with(&section, &times, &grid, &coupling, &search, &settings, &undrained).unwrap();
+    assert_eq!(free.stages.len(), loaded.stages.len());
+    for (a, b) in free.stages.iter().zip(&loaded.stages) {
+        // level ground before the first lift: no result without the load
+        let (Some(fa), Some(fb)) = (a.fs(), b.fs()) else { continue };
+        assert!(fb < fa, "t = {}: {fb} with the load, {fa} without", a.t);
+    }
+    let st = loaded.stages.last().unwrap();
+    assert_eq!(st.model.loads.uniform.len(), 1);
+    // the degrees hold for every piece of peat and clay
+    let pieces = st.model.geometry.soils().iter().filter(|s| s.name.starts_with("peat [") || s.name.starts_with("clay [")).count();
+    assert_eq!(st.model.loads.uniform[0].consolidation.len(), pieces);
+
+    // On one circle below the load: the load is all pore pressure in the
+    // undrained soil, so its effective stress and its strength are those
+    // of the stage without the load. With the load consolidated they rise.
+    let circle = slipplane2d::Circle { xc: 6.0, yc: 6.0, r: 11.0 };
+    let bare = bishop(&free.stages.last().unwrap().model.stage(), circle, &settings).unwrap();
+    let with = bishop(&st.model.stage(), circle, &settings).unwrap();
+    let drained = coupled_run_with(&section, &[10_000.0], &grid, &coupling, &search, &settings, &traffic(Vec::new())).unwrap();
+    let firm = bishop(&drained.stages.last().unwrap().model.stage(), circle, &settings).unwrap();
+    // (the load edges are slice boundaries, so the slices of the three
+    // runs differ: the stress without the load is asked at the same point)
+    let model = &free.stages.last().unwrap().model;
+    let unloaded = StageData { geometry: model.geometry.clone(), water: Some(model.water.clone()), loads: Loads::default(), state: None };
+    let mut checked = 0;
+    for (r, extra) in [(&with, 0.0), (&firm, 15.0)] {
+        for s in r.slices.iter().filter(|s| s.strength.undrained && s.slice.x_mid.abs() < 2.0) {
+            let before = unloaded.effective_stress(s.slice.x_mid, s.slice.base_mid).unwrap().unwrap();
+            assert!((s.strength.sigma_v_eff - before - extra).abs() < 1e-9, "x = {}: {} against {before} + {extra}", s.slice.x_mid, s.strength.sigma_v_eff);
+            checked += 1;
+        }
+    }
+    assert!(checked > 6);
+    assert!(firm.fs > with.fs, "consolidated under the load {} against not {}", firm.fs, with.fs);
+    assert!(with.driving_moment.abs() > bare.driving_moment.abs());
+
+    // against the plain route with the same load
+    let (water, mut loads, state) = plain_route(&st.model);
+    let g = &st.model.geometry;
+    let soft: Vec<(usize, f64)> = (0..g.soils().len()).filter(|&i| !g.soils()[i].name.starts_with("fill")).map(|i| (i, 0.0)).collect();
+    loads.uniform.push(UniformLoad { x_start: -2.0, x_end: 2.0, q: 15.0, spread: 0.0, consolidation: soft });
+    let plain = Stage::new(g).with_water(&water).with_loads(&loads).with_state(&state);
+    let best = st.search().unwrap().best.circle;
+    let same = bishop(&plain, best, &settings).unwrap();
+    assert!((same.fs / st.fs().unwrap() - 1.0).abs() < 0.03, "{} coupled, {} plain", st.fs().unwrap(), same.fs);
+
+    // what is refused
+    let refused = |extras: Extras, part: &str| match coupled_run_with(&section, &[200.0], &grid, &coupling, &search, &settings, &extras) {
+        Err(e) => assert!(e.to_string().contains(part), "'{e}' does not mention '{part}'"),
+        Ok(_) => panic!("expected an error with '{part}'"),
+    };
+    refused(traffic(vec![("loam".into(), 0.0)]), "names soil 'loam'");
+    refused(traffic(vec![("clay".into(), 130.0)]), "between 0 and 100");
+    let mut far = traffic(Vec::new());
+    far.uniform[0].x_end = 90.0;
+    refused(far, "outside the model");
+    let line = Extras { line: vec![ExtraLine { x: 95.0, force: 10.0, angle: 0.0, spread: 0.0, consolidation: Vec::new() }], ..Extras::default() };
+    refused(line, "outside the stability model");
+}
+
+/// A sheet pile wall and an entry zone in a coupled run.
+#[test]
+fn forbidden_lines_and_zones_hold_in_a_coupled_run() {
+    let section = example_section();
+    let coupling = example_coupling();
+    let (grid, settings) = (example_time_grid(), to_the_right());
+    let search = Search::Bishop(example_grid());
+    let free = coupled_run_with(&section, &[10_000.0], &grid, &coupling, &search, &settings, &Extras::default()).unwrap();
+    let free = free.stages.last().unwrap();
+    let c = free.search().unwrap().best.circle;
+    // a wall from the surface to 0.5 m below the critical circle at its lowest point
+    let wall = Extras { forbidden: vec![forbidden_line(&[(c.xc, 3.0), (c.xc, c.yc - c.r - 0.5)]).unwrap()], ..Extras::default() };
+    let held = coupled_run_with(&section, &[10_000.0], &grid, &coupling, &search, &settings, &wall).unwrap();
+    let held = held.stages.last().unwrap();
+    let h = held.search().unwrap().best.circle;
+    assert!(held.fs().unwrap() > free.fs().unwrap(), "{} with the wall, {} without", held.fs().unwrap(), free.fs().unwrap());
+    // the new circle passes below the wall or beside it
+    let depth_at_wall = h.yc - (h.r * h.r - (c.xc - h.xc).powi(2)).max(0.0).sqrt();
+    let body = (held.search().unwrap().best.slices[0].slice.x_left, held.search().unwrap().best.slices.last().unwrap().slice.x_right);
+    assert!(depth_at_wall < c.yc - c.r - 0.5 || c.xc < body.0 || c.xc > body.1, "circle {h:?}, wall at x = {}", c.xc);
+    assert_eq!(held.model.forbidden.len(), 1);
+
+    // the entry point (the left end, for a slide to the right) held to the far slope
+    let entry = free.search().unwrap().best.slices[0].slice.x_left;
+    let zoned = Settings { entry_zone: Some((entry - 6.0, entry - 2.0)), ..settings };
+    let z = coupled_run_with(&section, &[10_000.0], &grid, &coupling, &search, &zoned, &Extras::default()).unwrap();
+    let z = z.stages.last().unwrap();
+    let start = z.search().unwrap().best.slices[0].slice.x_left;
+    assert!(start >= entry - 6.0 && start <= entry - 2.0 && z.fs().unwrap() > free.fs().unwrap());
 }

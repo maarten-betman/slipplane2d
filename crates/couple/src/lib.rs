@@ -32,8 +32,9 @@ pub use isotache1d;
 
 use isotache1d::{CellState, Section, SectionResult, SectionState, Side, StrainType, VerticalState};
 use slipplane2d::{
-    bishop, bishop_search, BishopGrid, Field, Geometry, Polygon, Polyline, SearchResult, Settings, Soil, Stage, State,
-    Strength, Water, GAMMA_W, TOL_GAP,
+    bishop, bishop_search, spencer, spencer_search, uplift_van, uplift_van_search, BishopGrid, Field, Geometry, LineLoad, Loads,
+    Optimiser, Polygon, Polyline, SearchResult, Settings, SlipPlane, Soil, SpencerArea, SpencerSearch, Stage, State,
+    Strength, UniformLoad, UpliftVanArea, UpliftVanSearch, Water, GAMMA_W, TOL_GAP,
 };
 use std::fmt;
 
@@ -292,16 +293,177 @@ pub struct StageModel {
     pub stress_check: StressCheck,
     /// largest settlement of the surface in this stage [m] and its x
     pub max_settlement: (f64, f64),
+    /// Loads that are not in the settlement case (`Extras`), on the
+    /// settled surface of this stage. Empty from `build_stage`.
+    pub loads: Loads,
+    /// lines no slip plane may cross (`Extras`)
+    pub forbidden: Vec<Vec<slipplane2d::Point>>,
 }
 
 impl StageModel {
     pub fn stage(&self) -> Stage<'_> {
-        Stage::new(&self.geometry).with_water(&self.water).with_state(&self.state)
+        self.with(&self.state)
     }
 
     /// The stage with the other choice of `SuStress`.
     pub fn other_stage(&self) -> Stage<'_> {
-        Stage::new(&self.geometry).with_water(&self.water).with_state(&self.other_state)
+        self.with(&self.other_state)
+    }
+
+    fn with<'a>(&'a self, state: &'a State) -> Stage<'a> {
+        let stage = Stage::new(&self.geometry).with_water(&self.water).with_state(state).with_forbidden(&self.forbidden);
+        if self.loads.is_empty() {
+            stage
+        } else {
+            stage.with_loads(&self.loads)
+        }
+    }
+
+    /// Put the loads and the forbidden lines of `extras` on this stage.
+    /// A line load stands on the settled surface. A degree of
+    /// consolidation given for a soil of the settlement case holds for
+    /// every piece of that soil.
+    pub fn add_extras(&mut self, extras: &Extras) -> Result<(), Error> {
+        let soils = self.geometry.soils();
+        let degrees = |list: &[(String, f64)]| -> Vec<(usize, f64)> {
+            let mut out = Vec::new();
+            for (name, degree) in list {
+                let piece = format!("{name} [");
+                out.extend((0..soils.len()).filter(|&i| soils[i].name == *name || soils[i].name.starts_with(&piece)).map(|i| (i, *degree)));
+            }
+            out
+        };
+        let mut loads = Loads::default();
+        for l in &extras.uniform {
+            loads.uniform.push(UniformLoad { x_start: l.x_start, x_end: l.x_end, q: l.q, spread: l.spread, consolidation: degrees(&l.consolidation) });
+        }
+        for l in &extras.line {
+            let y = self.geometry.surface_y(l.x).ok_or_else(|| Error::Coupling(format!("line load: x = {} is outside the stability model", l.x)))?;
+            loads.line.push(LineLoad { x: l.x, y, force: l.force, angle: l.angle, spread: l.spread, consolidation: degrees(&l.consolidation) });
+        }
+        loads.validate(&self.geometry)?;
+        self.loads = loads;
+        self.forbidden = extras.forbidden.clone();
+        Ok(())
+    }
+}
+
+/// A uniform load of a coupled run that is not in the settlement case:
+/// traffic, a crane. It does not settle the soil; it acts on every stage.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtraUniform {
+    pub x_start: f64,
+    pub x_end: f64,
+    /// [kPa]
+    pub q: f64,
+    /// spread angle with the vertical [degrees]
+    pub spread: f64,
+    /// Degree of consolidation under this load per soil of the settlement
+    /// case (or the fill), by name, in per cent. Not named: 100.
+    pub consolidation: Vec<(String, f64)>,
+}
+
+/// A line load of a coupled run, on the settled surface at `x`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtraLine {
+    pub x: f64,
+    /// [kN/m]
+    pub force: f64,
+    /// angle with the vertical [degrees], positive leans towards +x
+    pub angle: f64,
+    pub spread: f64,
+    pub consolidation: Vec<(String, f64)>,
+}
+
+/// What a coupled run has on top of the settlement case.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extras {
+    pub uniform: Vec<ExtraUniform>,
+    pub line: Vec<ExtraLine>,
+    /// Lines no slip plane may cross, in coordinates that do not settle.
+    pub forbidden: Vec<Vec<slipplane2d::Point>>,
+}
+
+impl Extras {
+    pub fn is_empty(&self) -> bool {
+        self.uniform.is_empty() && self.line.is_empty() && self.forbidden.is_empty()
+    }
+
+    /// The soil names of the degrees of consolidation must be soils of
+    /// the settlement case or the fill. The numbers are checked on the
+    /// first stage, as in a plain case.
+    pub fn validate(&self, section: &Section, coupling: &Coupling) -> Result<(), Error> {
+        let lists = self.uniform.iter().map(|l| &l.consolidation).chain(self.line.iter().map(|l| &l.consolidation));
+        for list in lists {
+            for (name, _) in list {
+                require(*name == coupling.fill.name || section.layers.iter().any(|l| l.soil.name == *name), || {
+                    format!("a load names soil '{name}' for its consolidation, which is not a soil of the settlement case or the fill")
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The search of a coupled run, by method.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Search {
+    Bishop(BishopGrid),
+    UpliftVan(UpliftVanArea, Optimiser),
+    Spencer(SpencerArea, Optimiser),
+}
+
+impl Search {
+    pub fn validate(&self) -> Result<(), Error> {
+        match self {
+            Search::Bishop(grid) => grid.validate()?,
+            Search::UpliftVan(area, optimiser) => {
+                area.validate()?;
+                optimiser.validate()?;
+            }
+            Search::Spencer(area, optimiser) => {
+                area.validate()?;
+                optimiser.validate()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What the search of a stage found, by method.
+#[derive(Clone, Debug)]
+pub enum Found {
+    Bishop(SearchResult),
+    UpliftVan(UpliftVanSearch),
+    Spencer(SpencerSearch),
+}
+
+impl Found {
+    /// the lowest factor of safety
+    pub fn fs(&self) -> f64 {
+        match self {
+            Found::Bishop(s) => s.best.fs,
+            Found::UpliftVan(s) => s.best.fs,
+            Found::Spencer(s) => s.best.fs,
+        }
+    }
+
+    /// The critical slip plane lies on a bound of the search area.
+    pub fn on_edge(&self) -> bool {
+        match self {
+            Found::Bishop(s) => s.on_edge(),
+            Found::UpliftVan(s) => s.on_edge(),
+            Found::Spencer(s) => s.on_edge(),
+        }
+    }
+
+    /// The critical slip plane.
+    pub fn plane(&self) -> SlipPlane {
+        match self {
+            Found::Bishop(s) => SlipPlane::Circle(s.best.circle),
+            Found::UpliftVan(s) => SlipPlane::Dual(s.best.plane),
+            Found::Spencer(s) => s.best.plane.clone(),
+        }
     }
 }
 
@@ -633,7 +795,16 @@ pub fn build_stage(section: &Section, state: &SectionState, coupling: &Coupling)
             max_settlement = (v.surface - c.top, c.x);
         }
     }
-    Ok(StageModel { geometry, water, state: strength_state, other_state, stress_check: check, max_settlement })
+    Ok(StageModel {
+        geometry,
+        water,
+        state: strength_state,
+        other_state,
+        stress_check: check,
+        max_settlement,
+        loads: Loads::default(),
+        forbidden: Vec::new(),
+    })
 }
 
 /// The time grid of the settlement run, as in `isotache1d::Section::run_until`.
@@ -666,19 +837,28 @@ pub struct StageResult {
     pub t: f64,
     pub moment: Moment,
     pub model: StageModel,
-    /// The search; `None` when no slip circle of the grid could be
+    /// The search; `None` when no slip plane of the search could be
     /// computed on this stage (flat ground before the first load).
-    pub search: Option<SearchResult>,
-    /// factor of safety of the critical circle with the other choice of
-    /// `SuStress`; `None` without a search result or when the circle is
-    /// rejected there
+    pub found: Option<Found>,
+    /// factor of safety of the critical slip plane with the other choice
+    /// of `SuStress`; `None` without a search result or when the slip
+    /// plane is rejected there
     pub fs_other: Option<f64>,
 }
 
 impl StageResult {
     /// The lowest factor of safety of the stage.
     pub fn fs(&self) -> Option<f64> {
-        self.search.as_ref().map(|s| s.best.fs)
+        self.found.as_ref().map(Found::fs)
+    }
+
+    /// The grid search of a Bishop run; `None` for the other methods and
+    /// for a stage without a result.
+    pub fn search(&self) -> Option<&SearchResult> {
+        match &self.found {
+            Some(Found::Bishop(search)) => Some(search),
+            _ => None,
+        }
     }
 }
 
@@ -704,9 +884,24 @@ pub fn coupled_run(
     search: &BishopGrid,
     settings: &Settings,
 ) -> Result<CoupledResult, Error> {
+    coupled_run_with(section, times, grid, coupling, &Search::Bishop(*search), settings, &Extras::default())
+}
+
+/// `coupled_run` with any of the three methods, and with loads and
+/// forbidden lines that are not in the settlement case.
+pub fn coupled_run_with(
+    section: &Section,
+    times: &[f64],
+    grid: &TimeGrid,
+    coupling: &Coupling,
+    search: &Search,
+    settings: &Settings,
+    extras: &Extras,
+) -> Result<CoupledResult, Error> {
     let xs = coupling.verticals(section)?;
     search.validate()?;
     settings.validate()?;
+    extras.validate(section, coupling)?;
     require(!times.is_empty(), || "no times given".into())?;
     let t_end = grid.t_end.unwrap_or_else(|| times.iter().cloned().fold(0.0, f64::max));
     let settlement = section.run_until(&xs, times, t_end, grid.dt0, grid.growth, grid.dt_max)?;
@@ -733,21 +928,39 @@ pub fn coupled_run(
 
     let mut stages = Vec::with_capacity(states.len());
     for (moment, state) in &states {
-        let model = build_stage(section, state, coupling)?;
-        let search = match bishop_search(&model.stage(), search, settings) {
-            Ok(result) => Some(result),
+        let mut model = build_stage(section, state, coupling)?;
+        if !extras.is_empty() {
+            model.add_extras(extras)?;
+        }
+        let stage = model.stage();
+        let result = match search {
+            Search::Bishop(grid) => bishop_search(&stage, grid, settings).map(Found::Bishop),
+            Search::UpliftVan(area, optimiser) => uplift_van_search(&stage, area, optimiser, settings).map(Found::UpliftVan),
+            Search::Spencer(area, optimiser) => spencer_search(&stage, area, optimiser, settings).map(Found::Spencer),
+        };
+        let found = match result {
+            Ok(found) => Some(found),
             Err(slipplane2d::Error::NoSlipPlane(_)) => None,
             Err(e) => return Err(e.into()),
         };
-        let fs_other = match &search {
-            Some(result) => match bishop(&model.other_stage(), result.best.circle, settings) {
-                Ok(other) => Some(other.fs),
-                Err(slipplane2d::Error::Rejected(_)) => None,
-                Err(e) => return Err(e.into()),
-            },
+        // the same slip plane with the other choice of `SuStress`
+        let other = model.other_stage();
+        let fs_other = match &found {
             None => None,
+            Some(found) => {
+                let fs = match found {
+                    Found::Bishop(s) => bishop(&other, s.best.circle, settings).map(|r| r.fs),
+                    Found::UpliftVan(s) => uplift_van(&other, s.best.plane, settings).map(|r| r.fs),
+                    Found::Spencer(s) => spencer(&other, &s.best.plane, settings).map(|r| r.fs),
+                };
+                match fs {
+                    Ok(fs) => Some(fs),
+                    Err(slipplane2d::Error::Rejected(_)) => None,
+                    Err(e) => return Err(e.into()),
+                }
+            }
         };
-        stages.push(StageResult { t: time_of(state), moment: *moment, model, search, fs_other });
+        stages.push(StageResult { t: time_of(state), moment: *moment, model, found, fs_other });
     }
     Ok(CoupledResult { xs, settlement, stages })
 }

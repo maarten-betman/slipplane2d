@@ -14,7 +14,8 @@ Work through the plan one work package at a time.
 with the grid search, Uplift-Van and Spencer with their search, loads,
 degrees of consolidation, stages and constraints, the case file and the
 command line program, the coupled run on an isotache1d settlement
-case, and the Python package (WP11). WP6 (the state that
+case with any of the three methods, and the Python package (WP11 and
+WP11b). WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -84,10 +85,14 @@ Cargo workspace, as isotache1d.
   - `src/lib.rs`      `Coupling` (fill, strengths, options) and its
     checks, `Coupling::verticals`, `build_stage` (settled geometry, unit
     weights, pore pressure field, `su` and yield stress fields, the
-    stress check), `coupled_run` (the stages in time)
+    stress check), `coupled_run` (the stages in time, Bishop) and
+    `coupled_run_with` (any method, with `Extras`: loads and forbidden
+    lines of the coupling)
   - `tests/coupling.rs` a wide load against the settlement run itself
     (total stress, mass, pore pressure, `su`), unloading, the reference
-    time, the verticals, the pattern in time, one test per rule
+    time, the verticals, the pattern in time, the two routes, the
+    other methods, extra loads and forbidden lines against a plain
+    stage, one test per rule
 - `crates/cli` (`slipplane-cli`, binary `slipplane`): serde, toml and clap
   live here
   - `src/input.rs`    TOML schema, converted to core types (`Case`)
@@ -333,6 +338,14 @@ and tested.
       not an error.
     - The stress check compares `sig_eff + pore pressure` of every cell
       with the weight of soil and water above it in the stage.
+    - Loads and forbidden lines of the coupling (`Extras`) are put on
+      every stage after it is built: a line load on the settled
+      surface at its x, a degree of consolidation for every piece of
+      the soil it names. They do not settle the soil or change its
+      yield stress, and a forbidden line does not settle.
+    - Any of the three methods searches a stage (`Search`); the factor
+      of safety with the other choice of `su_stress` is that of the
+      same slip plane.
 
 15. **Spencer.** Effective interslice force of the left part on the
     right part `(E, s E tan(theta))`, `s` = +1 for sliding to the left
@@ -395,7 +408,9 @@ and tested.
     the phreatic level, submerged below) of each soil above the point,
     `U` per pair of soils; a soil that is not named has 100 %. It is
     added to `u` of the slice and to the pore water on the sides of
-    slices and on the bars; not in a soil with a pore pressure field.
+    slices and on the bars. In a soil with a pore pressure field the
+    excess of the loads is added to the field, and that of the weight
+    of soil is not: the field has it.
     Do not make the force on the slices the spread stress: a load must
     equal a block of soil of the same weight
     (`a_load_is_a_block_of_soil_with_the_same_weight`).

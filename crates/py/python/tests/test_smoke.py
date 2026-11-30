@@ -170,6 +170,34 @@ def test_coupled():
         sp.coupled(folder / "settlement.toml", coupling)
 
 
+def test_coupled_with_another_method_and_a_load():
+    folder = REPO / "examples" / "coupled"
+    coupling = as_dict(folder / "coupling.toml")
+    coupling["coupling"]["times"] = [400.0]
+    coupling["settings"]["method"] = "spencer"
+    del coupling["search"]
+    coupling["spencer_search"] = {
+        "point": [
+            {"from": [-4.0, 0.0], "to": [4.0, 0.0]},
+            {"from": [3.0, -1.0], "to": [3.0, -8.0]},
+            {"from": [10.0, -1.0], "to": [10.0, -8.0]},
+            {"from": [11.0, 0.0], "to": [25.0, 0.0]},
+        ],
+        "seed": 1,
+        "population": 16,
+        "generations": 15,
+    }
+    coupling["load"] = [{"x_start": -2.0, "x_end": 2.0, "q": 13.0, "consolidation": {"peat": 0.0, "clay": 0.0}}]
+    res = sp.coupled(folder / "settlement.toml", coupling)
+    assert res.method == "spencer" and np.isnan(res.circles).all()
+    last = res.stage(len(res) - 1)
+    assert last.method == "spencer" and last.fs == res.fs[-1] and 0.8 < last.fs < 2.0
+    assert last.slip_plane["points"].shape == (4, 2) and last.thrust is not None
+    coupling["load"][0]["consolidation"] = {"loam": 0.0}
+    with pytest.raises(ValueError, match="loam"):
+        sp.coupled(folder / "settlement.toml", coupling)
+
+
 def test_the_calculation_releases_the_gil():
     # While one thread searches, this one keeps counting.
     done = threading.Event()
