@@ -303,6 +303,14 @@ and tested.
     without a result counts as infinitely bad. `on_bound` when a value
     is within 1e-3 of 0 or 1.
 
+## Branches
+
+A branch is named after the work on it, in lower case with hyphens:
+`wp9-uplift-van`, `fix-thrust-line`, `docs-coupled-run`. One work package
+or one fix per branch. Do not use a generated name such as
+`claude/determined-maxwell-4vvp2e`; when a tool hands out such a name, make
+a branch with a proper name instead and open the pull request from that.
+
 ## Rules for changes
 
 - Every new feature needs a test against a closed-form solution or an
