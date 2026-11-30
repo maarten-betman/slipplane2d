@@ -125,7 +125,40 @@ Done: WP0 to WP8.
   - The Spencer constraints of Q3 (angle between slice bases, share of
     the thrust line inside the body) are for WP10.
 
-Next: WP9 and WP10, independent of each other.
+- WP9: Uplift-Van on two circles with a horizontal part (`uplift_van`,
+  `SlipPlane::Dual`) and its search with the seeded optimiser
+  (`uplift_van_search`); the optimiser moved to its own module and is
+  shared with Spencer, whose results are unchanged; case file
+  `settings.method = "uplift_van"`, `[uplift_van]`,
+  `[uplift_van_search]`; its output files; `examples/uplift.toml`; the
+  plot script draws an Uplift-Van result (M2, M5, Q2, and Q4 and Q5 for
+  this search). Done-when: the reduction to Bishop, a hand calculation,
+  the optimiser against brute force for ten seeds; see
+  `benchmarks/README.md`.
+  What differs from the plan or from D-Stability:
+  - The equations are derived with signs (see `docs/theory/uplift-van.md`)
+    where the manual works with absolute values; the direction of
+    sliding is the sign of the denominator, where D-Stability calls the
+    side with the larger driving moment active.
+  - The free water on the middle part enters as the horizontal force on
+    its surface and its moment; D-Stability writes it as a force on each
+    bar above the surface (7.45, 7.46). For standing water the two are
+    the same.
+  - The active force is kept on its bar (`arm_limited`); the manual has
+    no such limit. Tolerances are 1e-8, where the manual has 0.001.
+  - The optimiser is differential evolution, not a particle swarm, and
+    there is no "two circles tangent" grid search.
+  - A body on one circle only is rejected (`NotBothCircles`).
+  - The search puts the passive centre on the lower bound of its
+    rectangle (see the warning in `docs/theory/uplift-van.md`). Check in
+    WP12 whether D-Stability does the same on the same case.
+  - No published benchmark; Van (2001) was not opened. The Bergambacht
+    test (tier 4) is not set up.
+  - The header of `result.csv` of a Spencer run had a column name with
+    leading spaces (`slip_planes_without_result`); fixed.
+  - A coupled run is still Bishop only.
+
+Next: WP10.
 
 Notes for later work packages:
 

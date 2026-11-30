@@ -72,6 +72,20 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// The constraints on the body above a slip plane: `min_depth` and
+    /// `min_length`.
+    pub(crate) fn check_body(&self, slices: &[Slice]) -> Result<(), Error> {
+        if self.min_depth > 0.0 && slices.iter().all(|slice| slice.top_mid - slice.base_mid < self.min_depth) {
+            return Err(Error::Rejected(Reject::TooShallow));
+        }
+        if self.min_length > 0.0 && slices.iter().map(|slice| slice.base_length).sum::<f64>() < self.min_length {
+            return Err(Error::Rejected(Reject::TooShort));
+        }
+        Ok(())
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings { max_slice_width: 0.5, direction: Direction::Both, min_depth: 0.0, min_length: 0.0 }
@@ -115,7 +129,7 @@ pub struct BishopResult {
 }
 
 /// `tau`, the effective normal stress and the two flags for one slice.
-fn shear(b: &BaseStrength, alpha_d: f64, fs: f64) -> (f64, f64, bool, bool) {
+pub(crate) fn shear(b: &BaseStrength, alpha_d: f64, fs: f64) -> (f64, f64, bool, bool) {
     if b.undrained {
         return (b.c, b.sigma_v_eff - b.c / fs * alpha_d.tan(), false, false);
     }
@@ -163,12 +177,7 @@ fn bishop_body(
 ) -> Result<BishopResult, Error> {
     settings.validate()?;
     let s = slices_of_body(stage.geometry, plane, body, stage.water, settings.max_slice_width, &[])?;
-    if settings.min_depth > 0.0 && s.iter().all(|slice| slice.top_mid - slice.base_mid < settings.min_depth) {
-        return Err(Error::Rejected(Reject::TooShallow));
-    }
-    if settings.min_length > 0.0 && s.iter().map(|slice| slice.base_length).sum::<f64>() < settings.min_length {
-        return Err(Error::Rejected(Reject::TooShort));
-    }
+    settings.check_body(&s)?;
     let mut strengths = Vec::with_capacity(s.len());
     for slice in &s {
         strengths.push(base_strength(stage.geometry, stage.water, stage.state, slice)?);

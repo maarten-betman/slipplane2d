@@ -126,8 +126,10 @@ pub fn sliding_bodies(geometry: &Geometry, plane: &SlipPlane) -> Result<Vec<(f64
         for w in geometry.base().windows(2) {
             plane.crossings(w[0], w[1], &mut xs);
         }
-        if let SlipPlane::Polyline(line) = plane {
-            xs.extend(line.points().iter().map(|p| p.x));
+        match plane {
+            SlipPlane::Polyline(line) => xs.extend(line.points().iter().map(|p| p.x)),
+            SlipPlane::Dual(d) => xs.extend([d.xl, d.xr]),
+            SlipPlane::Circle(_) => {}
         }
         xs.retain(|&x| x >= a && x <= b);
         sort_dedup(&mut xs, TOL_GAP);
@@ -242,8 +244,10 @@ pub fn slices_of_body(
             plane.crossings(w[0], w[1], &mut xs);
         }
     }
-    if let SlipPlane::Polyline(line) = plane {
-        xs.extend(line.points().iter().map(|p| p.x));
+    match plane {
+        SlipPlane::Polyline(line) => xs.extend(line.points().iter().map(|p| p.x)),
+        SlipPlane::Dual(d) => xs.extend([d.xl, d.xr]),
+        SlipPlane::Circle(_) => {}
     }
     // boundaries closer than TOL_GAP to each other or to an end are merged
     xs.retain(|&x| x.is_finite() && x > a + TOL_GAP && x < b - TOL_GAP);

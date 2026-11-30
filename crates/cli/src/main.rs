@@ -65,6 +65,11 @@ fn execute(cli: Cli) -> Result<(), CliError> {
                 Task::Circle(_) => "one circle".to_string(),
                 Task::Plane(points) => format!("one slip plane of {} points", points.len()),
                 Task::Search(g) => format!("a search of {} circles", g.xc.n * g.yc.n * g.tangent.n),
+                Task::UpliftVan(_) => "one slip plane of two circles".to_string(),
+                Task::UpliftVanSearch(_, optimiser) => format!(
+                    "a search for a slip plane of two circles, {} slip planes",
+                    optimiser.population * (optimiser.generations + 1)
+                ),
                 Task::SpencerSearch(area, optimiser) => format!(
                     "a search for a slip plane of {} points, {} slip planes",
                     area.points.len(),

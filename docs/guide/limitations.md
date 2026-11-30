@@ -4,8 +4,8 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search and Spencer on any slip plane with a search work, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
-- Uplift-Van, loads, stages and Monte Carlo follow.
+- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
+- Loads, stages and Monte Carlo follow.
 
 ## Case file
 
@@ -42,6 +42,16 @@ The package is under construction. This page lists what the parts that exist do 
 - A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
+
+## Uplift-Van and its search
+
+- The search tends to put the centre of the passive circle on the lower bound of its rectangle: a small, steep passive circle is cheap in Bishop's formula with its limit on the base angle. The result then depends on that bound. Choose it on purpose; see [Uplift-Van](../theory/uplift-van.md).
+- Only a body that reaches over both centres is computed. A slip plane whose body lies on one circle is rejected, not computed as a circle.
+- The force on the passive bar acts at a third of its height, an assumption of the method. When the moments put the active force outside its bar it is put at the end of the bar and the result says so.
+- No published benchmark was run: the checks are identities and a hand calculation. The comparison with D-Stability follows.
+- The optimiser is differential evolution, where D-Stability has a particle swarm. It is seeded and repeatable, but does not prove that it found the lowest value.
+- There is no grid search over two grids of centres ("two circles tangent" in D-Stability).
+- A coupled run uses Bishop only.
 
 ## Spencer and its search
 

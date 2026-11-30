@@ -86,7 +86,7 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `method` | `"bishop"` | `"bishop"` (circles) or `"spencer"` (any slip plane) |
+| `method` | `"bishop"` | `"bishop"` (circles), `"uplift_van"` (two circles with a horizontal part) or `"spencer"` (any slip plane) |
 | `max_slice_width` | 0.5 | Largest slice width in m |
 | `direction` | `"both"` | `"left"`, `"right"` or `"both"`; circles that slide the other way are skipped |
 | `min_depth` | 0 | Slip planes whose highest slice is lower than this are skipped; 0 is no check |
@@ -97,7 +97,7 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 
 ## Slip circle, slip plane or search
 
-Exactly one of the four tables `[circle]`, `[plane]`, `[search]` and `[spencer_search]`. With Bishop: `[circle]` or `[search]`.
+Exactly one of the six tables `[circle]`, `[plane]`, `[uplift_van]`, `[search]`, `[spencer_search]` and `[uplift_van_search]`. With Bishop: `[circle]` or `[search]`.
 
 ```toml
 [circle]
@@ -146,6 +146,29 @@ to = [83.0, 40.0]
 
 One `[[spencer_search.point]]` per point of the slip plane, from left to right, at least two. The first and the last point lie on the surface, so only the x of their `from` and `to` counts. The search computes `population * (generations + 1)` slip planes. See [Spencer](../theory/spencer.md). `validation/acads/3a.toml` and `3b.toml` are complete cases.
 
+With `method = "uplift_van"`: one slip plane of two circles, or a search for it.
+
+```toml
+[uplift_van]
+left = [-8.0, 4.0]      # centre of the left circle
+right = [14.0, 12.0]    # centre of the right circle
+tangent = -5.0          # level of the horizontal part
+```
+
+Both centres lie above the tangent line, and the right centre does not lie left of the left one.
+
+```toml
+[uplift_van_search]
+left = { x = [-30.0, 15.0], y = [3.0, 20.0] }    # rectangle of the left centre
+right = { x = [-5.0, 26.0], y = [5.0, 25.0] }    # rectangle of the right centre
+tangent = [-7.0, -2.0]                           # band of the tangent line
+seed = 1            # default 0
+population = 40     # default 40
+generations = 80    # default 80
+```
+
+A bound is `[min, max]`, or one number to fix the value. The search computes `population * (generations + 1)` slip planes; those with the right centre left of the left one have no result. See [Uplift-Van](../theory/uplift-van.md), also for the choice of the rectangle of the passive centre. `examples/uplift.toml` is a complete case.
+
 ## What `run` prints
 
 ```
@@ -172,6 +195,22 @@ note: the thrust line lies outside the body at 15 of 127 slice boundaries
 
 A search adds a warning when a point of the slip plane lies at an end of its search line.
 
+For Uplift-Van (`slipplane run examples/uplift.toml`):
+
+```
+Uplift-Van, search: 3240 slip planes, 249 without a result
+factor of safety  1.064   (slides to the left)
+left circle       centre (4.98, 3.00), radius 8.00
+right circle      centre (8.22, 12.10), radius 17.10
+horizontal part   at -5.00, 3.25 m long
+body              x = -2.44 to 23.78, 60 slices
+forces on the bars  left 160.7 kN/m at 1.67 m above the tangent line, right 145.0 kN/m at 1.33 m
+note: the base angle was limited in 7 slices
+warning: the slip plane lies on the bound of the search area (left centre y); a lower factor of safety may exist outside it
+```
+
+The forces on the bars are the effective forces between the middle part and the two circular parts. Notes follow when a bar force is a pull, or when the active force was put at an end of its bar.
+
 ## Output files
 
 All are CSV with a header line, written to the directory of `-o` (default `out`).
@@ -192,4 +231,14 @@ A Spencer run has no circle and writes these instead:
 | `plane.csv` | The points of the slip plane |
 | `thrust.csv` | The thrust line |
 | `overview.csv` | Only for a search: every slip plane, one line per point, with its factor of safety or the reason it has none |
+| `polygons.csv`, `surface.csv`, `lines.csv` | As above |
+
+An Uplift-Van run writes:
+
+| File | Content |
+| --- | --- |
+| `result.csv` | One line: factor of safety, direction, the two centres, the tangent line and the two radii, the effective force and the pore water force on each bar, the height of the two effective forces above the tangent line, the two notes on the bars, number of slices (all, on the left circle, on the horizontal part) and of slices with a note, number of slip planes, and whether the slip plane lies on a bound of the search area |
+| `slices.csv` | As for Bishop, with `part`: `left`, `middle` or `right` |
+| `plane.csv` | The slip plane as the base points of its slices |
+| `overview.csv` | Only for a search: every slip plane (centres and tangent line) with its factor of safety or the reason it has none |
 | `polygons.csv`, `surface.csv`, `lines.csv` | As above |

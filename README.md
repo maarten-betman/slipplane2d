@@ -5,11 +5,11 @@ of [isotache1d](https://github.com/maarten-betman/isotache1d): a stability
 check on the settled geometry, the pore pressure and the undrained shear
 strength that the settlement model computed, at every load stage.
 
-**Status: under construction.** Bishop's method with a grid search and
-Spencer's method with a search for the slip plane work from a TOML case
-file, with Mohr-Coulomb, SHANSEP and Su table strength and pore pressure
-from head lines, and so does the coupled run on an isotache1d settlement
-case (work packages 0 to 8 of the plan). Uplift-Van, stages, loads and the
+**Status: under construction.** Bishop's method with a grid search, and
+Uplift-Van and Spencer with a search for the slip plane, work from a TOML
+case file, with Mohr-Coulomb, SHANSEP and Su table strength and pore
+pressure from head lines, and so does the coupled run on an isotache1d
+settlement case (work packages 0 to 9 of the plan). Stages, loads and the
 Python package are not there yet.
 
 ```
@@ -29,6 +29,16 @@ python3 scripts/plot_stages.py out coupled.png
 ```
 
 ![Example: factor of safety against time for an embankment in three lifts](docs/assets/figures/coupled.png)
+
+Uplift below a dike: the slip plane of Uplift-Van follows the base of the
+clay, where the head in the sand leaves no strength.
+
+```
+cargo run --release -- run examples/uplift.toml
+python3 scripts/plot.py out uplift.png
+```
+
+![Example: dike on soft clay over sand, slip plane with a horizontal part](docs/assets/figures/uplift.png)
 
 Planned:
 
@@ -59,6 +69,7 @@ interface.
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
 - [`docs/theory/strength.md`](docs/theory/strength.md): strength models and yield stress
 - [`docs/theory/bishop.md`](docs/theory/bishop.md): Bishop, the grid search and its checks
+- [`docs/theory/uplift-van.md`](docs/theory/uplift-van.md): Uplift-Van, its search and its checks
 - [`docs/theory/spencer.md`](docs/theory/spencer.md): Spencer, the search for a slip plane and its checks
 - [`benchmarks/README.md`](benchmarks/README.md): benchmark results and their sources
 - [`docs/guide/limitations.md`](docs/guide/limitations.md): limitations
