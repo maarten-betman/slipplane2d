@@ -48,8 +48,31 @@ Done: WP0 to WP5.
   Two parts of Q3 were pulled forward from WP10 because the example
   needed them: minimum depth and minimum length of a slip plane.
 
-Next: WP6 (the four changes in isotache1d, section 4.5 of the
-requirements), then WP7 (coupling). WP8 to WP10 do not depend on them.
+- WP6: done in the isotache1d repository (its WP13, commit `113c05e` on
+  the branch `claude/determined-maxwell-4vvp2e`, not merged and not
+  tagged yet). What WP7 can use:
+  - per cell: `u_hydro`, `sig_tot`, `layer` (index in the layers of the
+    section), next to `z0`, `depth`, `u`, `sig_eff`, `eps`, `eps_vp`,
+    `sig_yield` and `su`;
+  - `SectionResult::state(section, it)` and
+    `load_step_state(section, i, Side)`: all verticals with surface,
+    load and fill height; the load step states are not interpolated;
+  - the same as files with `output.state = true` (`state_t<t>.csv`,
+    `state_step<t>_before.csv`, `_after.csv`) and in Python.
+  - The yield stress was already in isotache1d (its WP12, done there on
+    2026-11-29) and is not exactly C12: `max-stress` (default) is the
+    largest effective stress so far, `isotache` the larger of that and
+    `sigp0 * exp(eps_vp / (b - a))`. A coupled run that wants strength
+    gain by ageing needs `settings.yield_stress = "isotache"` in the
+    settlement case. isotache1d also computes `su` itself for soils with
+    `shansep`; WP7 has to say which of the two is used (decision 1).
+  - "After" a load step is one time step (`dt0`) later, not a fully
+    undrained state.
+  - A tag `v*` in isotache1d publishes to PyPI. Until the owner tags,
+    the coupling crate depends on a commit.
+
+Next: WP7 (coupling; open decisions 1 to 3 first), or WP8 to WP10, which
+do not depend on it.
 
 Notes for later work packages:
 

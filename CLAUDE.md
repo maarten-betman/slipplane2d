@@ -11,7 +11,9 @@ The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
 **Status:** WP0 to WP5 are done: geometry, slices, water, strength, Bishop
-with the grid search, the case file and the command line program. See
+with the grid search, the case file and the command line program. WP6
+(the state that isotache1d hands over) is done in the isotache1d
+repository. See
 "Current state" in `PLAN.md`.
 
 ## Commands
