@@ -42,7 +42,10 @@ nav = [
     { "Monte Carlo" = "guide/monte-carlo.md" },
     { "Limitations" = "guide/limitations.md" },
   ] },
-  { "Examples" = "examples/index.md" },
+  { "Examples" = [
+    { "Overview" = "examples/index.md" },
+    { "Staged construction: settlement, strength gain and stability" = "examples/staged-construction.md" },
+  ] },
   { "Validation" = [
     { "Overview" = "validation/index.md" },
     { "D-Stability" = "validation/dstability.md" },

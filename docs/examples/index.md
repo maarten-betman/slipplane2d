@@ -10,6 +10,7 @@ parameters are illustrative, not site data.
 | `uplift.toml` | Uplift-Van with its search on a dike with a high head in the sand below | 1.064 |
 | `stages.toml` | An embankment in two lifts as six stages, with degrees of consolidation and a traffic load | 1.000 to 1.559 |
 | `coupled/` | The factor of safety against time on an isotache1d settlement case | lowest 1.165 |
+| `staged-construction/` | Settlement, strength gain and stability of an embankment in three lifts, with and without waiting periods | lowest 1.140; 0.949 without waiting |
 | `stability.ipynb` | A notebook tour of the Python package on these cases | |
 
 A case with Spencer is `validation/acads/3a.toml`, see
@@ -109,3 +110,16 @@ and 1.356. At 10 000 days it is 1.938 with 2.32 m of settlement. See
 `slipplane coupled-mc` on the same two files draws the settlement and the
 strength parameters together: at day 140 the factor of safety has a P5 of
 0.926 and a P95 of 1.367.
+
+## Staged construction
+
+```
+python3 examples/staged-construction/run.py
+```
+
+![Fill height, settlement, excess pore pressure and factor of safety against time, with and without waiting periods](../assets/figures/staged_construction.png)
+
+An embankment of 5 m in three lifts, computed with both models: the
+settlement, the strength gain under the embankment and the factor of
+safety, with waiting periods between the lifts and without.
+[Read more](staged-construction.md).

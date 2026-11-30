@@ -265,3 +265,33 @@ fn ballina_stays_stable_through_construction() {
     let end = res.stages.iter().find(|s| s.t == 59.0).unwrap().fs().unwrap();
     assert!((end - 1.542).abs() < 2e-3 && end > 1.0, "{end}");
 }
+
+/// The staged construction example (`examples/staged-construction`,
+/// `docs/examples/staged-construction.md`): with its waiting periods the
+/// factor of safety is lowest when a lift is complete and stays above 1.1;
+/// the same three lifts without waiting come below 1.
+#[test]
+fn staged_construction_example_holds_its_numbers() {
+    let settlement = text("examples/staged-construction/settlement.toml");
+    let coupling = text("examples/staged-construction/coupling.toml");
+    let res = CoupledCase::from_toml(&settlement, &coupling).unwrap().run().unwrap();
+    let at = |t: f64| res.stages.iter().find(|s| s.t == t).unwrap().fs().unwrap();
+    for (t, fs) in [(30.0, 1.140), (149.0, 1.659), (180.0, 1.142), (299.0, 1.379), (330.0, 1.174), (10000.0, 1.351)] {
+        assert!((at(t) - fs).abs() < 2e-3, "t = {t}: {} against {fs}", at(t));
+    }
+    let lowest = res.stages.iter().map(|s| s.fs().unwrap()).fold(f64::INFINITY, f64::min);
+    assert!((lowest - 1.140).abs() < 2e-3, "{lowest}");
+    // without waiting: the lifts follow each other, as run.py does
+    let mut fast = settlement.clone();
+    for (old, new) in [
+        ("time = 150.0\nt_end = 180.0", "time = 30.0\nt_end = 60.0"),
+        ("time = 300.0\nt_end = 330.0", "time = 60.0\nt_end = 90.0"),
+    ] {
+        assert!(fast.contains(old));
+        fast = fast.replace(old, new);
+    }
+    let fast = fast[..fast.find("times = [").unwrap()].to_string() + "times = [400.0]\n";
+    let res = CoupledCase::from_toml(&fast, &coupling).unwrap().run().unwrap();
+    let end = res.stages.iter().find(|s| s.t == 90.0).unwrap().fs().unwrap();
+    assert!((end - 0.949).abs() < 2e-3 && end < 1.0, "{end}");
+}
