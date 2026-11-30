@@ -11,6 +11,10 @@ repo_url = "https://github.com/maarten-betman/slipplane2d"
 repo_name = "maarten-betman/slipplane2d"
 edit_uri = "edit/main/docs/"
 copyright = "MIT licence"
+extra_javascript = [
+  "javascripts/mathjax.js",
+  "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js",
+]
 nav = [
   { "Home" = "index.md" },
   { "User guide" = [
@@ -75,6 +79,7 @@ footnotes = {}
 md_in_html = {}
 tables = {}
 toc.permalink = true
+pymdownx.arithmatex.generic = true
 pymdownx.details = {}
 pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}

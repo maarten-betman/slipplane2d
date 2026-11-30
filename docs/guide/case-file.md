@@ -39,7 +39,7 @@ strength_above = { model = "mohr_coulomb", c = 2.0, phi = 20.0 }   # optional
 | `model` | Fields | Strength |
 | --- | --- | --- |
 | `mohr_coulomb` | `c`, `phi` (degrees), optional `psi` (default `phi`) | Drained, see [Strength](../theory/strength.md) |
-| `shansep` | `s`, `m` | `s * sigma_v' * (sigma_y' / sigma_v')^m` |
+| `shansep` | `s`, `m` | \( s_u = S\,\sigma'_v\,(\sigma'_y / \sigma'_v)^m \) |
 | `su_table` | `table` as `[sigma_v', su]` points, optional `m` (default 1) | Table at the yield stress, scaled over `m` |
 | `su` | `su`, optional `y_ref` (default 0) and `increase` (default 0, kPa per metre below `y_ref`) | Given directly |
 
@@ -91,7 +91,7 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 | --- | --- | --- |
 | `extend` | `false` | Above the highest state line its value holds, below the lowest line its `value_below` (or its value). Without it there is no value outside the lines |
 | `kind` in a point | that of `[state]` | POP in one polygon and a yield stress in another. State lines always have the kind of `[state]` |
-| `at_point` in a point | `false` | Only with a yield stress: the value is the yield stress at the point itself, and the polygon gets the POP `value - sigma_v'` of that point, not below zero. Without it the value is the yield stress in the whole polygon |
+| `at_point` in a point | `false` | Only with a yield stress: the value is the yield stress at the point itself, and the polygon gets the POP \( \text{value} - \sigma'_v \) of that point, not below zero. Without it the value is the yield stress in the whole polygon |
 | `value_below` in a line | the `value` | The value just below the line. On the line and above it `value` holds |
 
 `extend`, `at_point` and `value_below` are what D-Stability does with its state lines and state points; a case made from a D-Stability file has them (see [the comparison](../validation/dstability.md)).
@@ -111,7 +111,7 @@ Without `[state]`, and wherever no point or pair of lines gives a value, the soi
 | `min_thrust_inside` | 0 | Spencer only: smallest share, 0 to 1, of the thrust line inside the body; 0 is no check |
 
 !!! warning
-    In a slope of soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, with `F = tan(phi) / tan(slope)`. A search then ends on a sliver at the surface. Give `min_depth` to look for the deeper circles; the example does so, and a test shows what happens without it.
+    In a slope of soil without cohesion the lowest factor of safety belongs to a slip plane of no depth, with \( F = \tan\varphi / \tan\beta \) for a slope angle \( \beta \). A search then ends on a sliver at the surface. Give `min_depth` to look for the deeper circles; the example does so, and a test shows what happens without it.
 
 ## Monte Carlo
 

@@ -4,7 +4,7 @@ Pore pressure comes from a phreatic line, optionally from heads on reference lin
 
 ## Phreatic line
 
-Below the phreatic line the pore pressure is hydrostatic: `u = gamma_w * (y_w - y)` with `gamma_w` = 9.81 kN/m3. Above it the pore pressure is zero. Soil below the line has its saturated unit weight, soil above it the unsaturated one.
+Below the phreatic line the pore pressure is hydrostatic: \( u = \gamma_w\,(y_w - y) \), \( y_w \) being the phreatic level, with \( \gamma_w \) = 9.81 kN/m3. Above it the pore pressure is zero. Soil below the line has its saturated unit weight, soil above it the unsaturated one.
 
 With suction switched on, the same line continues above the phreatic level, so the pore pressure there is negative.
 
@@ -20,7 +20,7 @@ Along a vertical the head is piecewise linear in elevation:
 | Between two reference lines | From the head below the upper line to the head above the lower line |
 | Below the lowest reference line | The head below that line, constant |
 
-The pore pressure is `gamma_w * (head - y)`. Since `y` is linear along the vertical, a linear head is the same as a linear pore pressure. Without suction a negative result is set to zero.
+With \( h \) the head, the pore pressure is \( u = \gamma_w\,(h - y) \). Since \( y \) is linear along the vertical, a linear head is the same as a linear pore pressure. Without suction a negative result is set to zero.
 
 Reference lines are given from the top down. Two lines may touch but not cross. A reference line that lies at or above the phreatic level at some x is not used at that x.
 
@@ -42,14 +42,14 @@ The phreatic line still decides the unit weight of the soil and the free water, 
 
 ## Free water
 
-Where the phreatic line is above the surface, the water presses on the surface with `gamma_w` times its depth, normal to the surface. Per slice this gives:
+Where the phreatic line is above the surface, the water presses on the surface with \( \gamma_w \) times its depth, normal to the surface. Per slice this gives:
 
 | Quantity | Value |
 | --- | --- |
 | Vertical force, downwards | Mean pressure on the top of the slice times its width |
 | Horizontal force, towards +x | Mean pressure times the rise of the surface over the slice |
 | Point of action | The centroid of the pressure along the top of the slice |
-| Total vertical stress at the base | Soil column plus `gamma_w` times the water depth above the middle of the slice |
+| Total vertical stress at the base | Soil column plus \( \gamma_w \) times the water depth above the middle of the slice |
 
 A slice boundary is placed where the phreatic line crosses the surface, so the depth is linear inside a slice.
 
@@ -57,4 +57,4 @@ Water against a vertical step in the surface (a quay wall under water) gives a h
 
 ### Check: Archimedes
 
-The water pressure all around a body adds up to the weight of the water it displaces, and has no horizontal resultant. For the sliding body that is the free water on top plus the pore pressure on the base. The tests compute both sums from the slices and compare them with `gamma_w` times the area of the body below the phreatic line, for a slope with the water above the crest, half way up and below the toe, and for a quay wall with a circle under the wall and one that comes out through its face. Vertical and horizontal sums agree to 1e-9 of the buoyancy.
+The water pressure all around a body adds up to the weight of the water it displaces, and has no horizontal resultant. For the sliding body that is the free water on top plus the pore pressure on the base. The tests compute both sums from the slices and compare them with \( \gamma_w \) times the area of the body below the phreatic line, for a slope with the water above the crest, half way up and below the toe, and for a quay wall with a circle under the wall and one that comes out through its face. Vertical and horizontal sums agree to 1e-9 of the buoyancy.

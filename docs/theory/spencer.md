@@ -8,33 +8,37 @@ Slices are vertical, as for [Bishop](bishop.md), and the base of a slice is a st
 
 | Force | Meaning |
 | --- | --- |
-| `W` | weight |
-| `V`, `H` | water: the free water on the top (down, and towards +x), and in `H` also the pore water pressure on the two vertical sides |
-| `N` | total normal force on the base, in the middle of the base |
-| `T` | shear force on the base, `T = (c l + (N - u l) tan(phi)) / F` |
-| `E` | effective interslice force on each side, horizontal part; its vertical part is `E tan(theta)` |
+| \( W \) | weight |
+| \( V \), \( H \) | water: the free water on the top (down, and towards +x), and in \( H \) also the pore water pressure on the two vertical sides |
+| \( N \) | total normal force on the base, in the middle of the base |
+| \( T \) | shear force on the base, \( T = (c\,l + (N - u\,l) \tan\varphi) / F \) |
+| \( E \) | effective interslice force on each side, horizontal part; its vertical part is \( E \tan\theta \) |
 
-The inclination `theta` of the interslice forces is the same for all slices. That is Spencer's assumption (Spencer, 1967).
+The inclination \( \theta \) of the interslice forces is the same for all slices. That is Spencer's assumption (Spencer, 1967).
 
-With `alpha_d` the base angle in the sense of sliding and `s` = +1 for sliding to the left, -1 to the right, the two force equations of a slice are
+With \( \alpha_d \) the base angle in the sense of sliding and \( s \) = +1 for sliding to the left, -1 to the right, the two force equations of a slice are
 
-```
-E_right - E_left = H - s N sin(alpha_d) + s T cos(alpha_d)
-N (cos(alpha_d) + tan(theta) sin(alpha_d)) = W + V + s tan(theta) H + T (tan(theta) cos(alpha_d) - sin(alpha_d))
-```
+\[
+E_{right} - E_{left} = H - s N \sin\alpha_d + s T \cos\alpha_d
+\]
 
-For a given `F` and `theta` the second gives `N` and `T` of every slice, the first the interslice forces from left to right.
+\[
+N \left( \cos\alpha_d + \tan\theta \sin\alpha_d \right)
+= W + V + s \tan\theta\, H + T \left( \tan\theta \cos\alpha_d - \sin\alpha_d \right)
+\]
+
+For a given \( F \) and \( \theta \) the second gives \( N \) and \( T \) of every slice, the first the interslice forces from left to right.
 
 ## Factor of safety
 
-Two conditions fix `F` and `theta`:
+Two conditions fix \( F \) and \( \theta \):
 
 - the interslice force is zero at the far end of the body;
 - the moment of all forces on the body about one point is zero.
 
-They are solved together by Newton's method, starting from horizontal interslice forces (`theta` = 0) and the `F` that then meets the first condition. The search ends when the force and the moment that are left are below 1e-10 of the loads on the body. Both are in the result (`force_residual`, `moment_residual`).
+They are solved together by Newton's method, starting from horizontal interslice forces (\( \theta \) = 0) and the \( F \) that then meets the first condition. The search ends when the force and the moment that are left are below 1e-10 of the loads on the body. Both are in the result (`force_residual`, `moment_residual`).
 
-The factor of safety is the same number as for Bishop: available over mobilised shear strength, the same along the whole slip plane. For an undrained soil `T = su l / F`.
+The factor of safety is the same number as for Bishop: available over mobilised shear strength, the same along the whole slip plane. For an undrained soil \( T = s_u\, l / F \).
 
 ## Water on the sides of a slice
 
@@ -54,7 +58,7 @@ The thrust line is where the horizontal interslice force (effective force and wa
 
 A slip plane in a search has a fixed number of points. Each point moves on its own line, from `from` to `to`, as in D-Stability (manual section 8.1.3). The first and the last point lie on the surface, at an x between the x of `from` and of `to`; the points in between lie on their line. A slip plane whose x does not increase from point to point, or that comes above the surface on its way, has no result.
 
-The optimiser is differential evolution: a population of slip planes; every generation each plane is offered a mix of three others (`a + 0.7 (b - c)`, taken per point with a chance of 0.9) and is replaced when the mix is not worse. D-Stability uses a genetic algorithm; the two need not find the same plane.
+The optimiser is differential evolution: a population of slip planes; every generation each plane is offered a mix of three others (\( a + 0.7\,(b - c) \), taken per point with a chance of 0.9) and is replaced when the mix is not worse. D-Stability uses a genetic algorithm; the two need not find the same plane.
 
 - **Seed.** All random numbers of a generation are drawn before its slip planes are computed, in a fixed order. The same seed gives the same search on any number of threads.
 - **Cost.** `population * (generations + 1)` slip planes.
@@ -69,12 +73,12 @@ A point has one line to move on, so the search area decides the shape of what ca
 
 | Check | Reference | Result |
 | --- | --- | --- |
-| Infinite slope, dry, `c = 0` | `tan(phi) / tan(beta)` | within 3 % (the ends are 2 % of the body) |
-| Infinite slope with cohesion | `(c + gamma z cos^2(beta) tan(phi)) / (gamma z sin(beta) cos(beta))` | same |
-| The same with flow parallel to the slope | the formula with `u = gamma_w z cos^2(beta)` | same |
-| The same under water | the formula with `gamma - gamma_w` | same |
+| Infinite slope, dry, \( c = 0 \) | \( \tan\varphi / \tan\beta \) | within 3 % (the ends are 2 % of the body) |
+| Infinite slope with cohesion | \( \dfrac{c + \gamma z \cos^2\beta \tan\varphi}{\gamma z \sin\beta \cos\beta} \) | same |
+| The same with flow parallel to the slope | the formula with \( u = \gamma_w z \cos^2\beta \) | same |
+| The same under water | the formula with \( \gamma - \gamma_w \) | same |
 | Circle in undrained soil | Bishop | within (slice width / radius) squared |
-| Mirrored slope | the same `F` and `theta` | to 1e-9 |
+| Mirrored slope | the same \( F \) and \( \theta \) | to 1e-9 |
 | Fredlund and Krahn (1977), case 1 | 2.073 (paper), 2.075 (Slide2) | 2.075 |
 | ACADS 3(b), given slip surface | 1.277 (Spencer, Slide2) | 1.278 |
 | ACADS 3(a), search | referee 1.24 to 1.27; 1.246 (Spencer, Slide2) | 1.255 |
