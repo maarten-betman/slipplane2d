@@ -1,0 +1,29 @@
+# bishop-ditch: comparison with D-Stability.
+# Bishop with the grid search on a slope with a ditch at the toe: a circle can cut off two bodies, and the programs choose differently between them.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "firm clay"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+strength = { model = "mohr_coulomb", c = 10.0, phi = 20.0 }
+
+[[polygon]]
+soil = "firm clay"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "firm clay"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, 0.0], [10.0, 0.0], [8.0, 0.0], [6.5, -1.5], [4.5, -1.5], [3.0, 0.0], [-20.0, 0.0]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "bishop"
+min_depth = 1.0
+
+[search]
+xc = { min = 4.0, max = 14.0, n = 21 }
+yc = { min = 6.0, max = 14.0, n = 17 }
+tangent = { min = -6.0, max = -1.0, n = 11 }

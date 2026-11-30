@@ -1,0 +1,26 @@
+# spencer-dry: comparison with D-Stability.
+# Spencer on a slip plane of four points: one soil, no water.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "firm clay"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+strength = { model = "mohr_coulomb", c = 10.0, phi = 20.0 }
+
+[[polygon]]
+soil = "firm clay"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "firm clay"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, 0.0], [10.0, 0.0], [-20.0, 0.0]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "spencer"
+
+[plane]
+points = [[4.0, 0.0], [9.0, -2.5], [16.0, -2.5], [24.0, 5.0]]

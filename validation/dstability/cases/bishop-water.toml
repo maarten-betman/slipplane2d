@@ -1,0 +1,31 @@
+# bishop-water: comparison with D-Stability.
+# Bishop on one circle: a phreatic line through the slope and 1 m of free water at the toe.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "firm clay"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+strength = { model = "mohr_coulomb", c = 10.0, phi = 20.0 }
+
+[[polygon]]
+soil = "firm clay"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "firm clay"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, 0.0], [10.0, 0.0], [-20.0, 0.0]]
+
+[water]
+phreatic = [[-20.0, 1.0], [12.0, 1.0], [25.0, 3.5], [40.0, 3.5]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "bishop"
+
+[circle]
+xc = 11.0
+yc = 11.0
+r = 14.0

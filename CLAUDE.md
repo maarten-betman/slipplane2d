@@ -10,12 +10,15 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP10 are done: geometry, slices, water, strength, Bishop
+**Status:** WP0 to WP13 are done: geometry, slices, water, strength, Bishop
 with the grid search, Uplift-Van and Spencer with their search, loads,
 degrees of consolidation, stages and constraints, the case file and the
 command line program, the coupled run on an isotache1d settlement
-case with any of the three methods, and the Python package (WP11 and
-WP11b). WP6 (the state that
+case with any of the three methods, the Python package (WP11 and
+WP11b), Monte Carlo (WP13) and the comparison with D-Stability (WP12)
+as far as public computed files go: Bishop agrees, Spencer differs by
+a known cause, Uplift-Van and our own 17 cases wait for the owner's
+D-Stability runs. WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -38,6 +41,11 @@ cd examples && jupyter execute stability.ipynb --output /tmp/stability.ipynb   #
 python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
 python3 scripts/plot_stages.py out [figure.png]   # draw the files of a coupled run
 python3 validation/bishop-reference/reference.py  # rewrite reference.csv (pure Python, under 10 s)
+
+# Comparison with D-Stability (needs Python 3.11 and `pip install d-geolib`; see validation/dstability/README.md)
+python3 validation/dstability/make_cases.py       # cases/*.toml and stix/*.stix (stix/ is not in git)
+python3 validation/dstability/fetch_public.py     # the public computed files into stix/public/
+python3 validation/dstability/compare.py <computed.stix> [--cases dir] [--csv file]   # needs target/release/slipplane
 ```
 
 ## Layout
@@ -116,6 +124,10 @@ Cargo workspace, as isotache1d.
   - `tests/stages.rs` the staged example, its files, one entry per rule
     of loads, stages and constraints (its own `bad_cases()`), `check`
     against `run`
+  - `tests/dstability.rs` the comparison with D-Stability: our 17
+    cases stay valid, `public/comparison.csv` is what the program
+    gives, the acceptance per calculation, and the slice width as the
+    cause on `example_1`
   - `tests/montecarlo.rs` the Monte Carlo of the example, seeds, the
     search per realisation, the files, the rules, and the joint run
     from its two files
@@ -163,6 +175,7 @@ Cargo workspace, as isotache1d.
   `docs/theory/montecarlo.md`: Monte Carlo, alone and joint;
   `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/python.md`: the Python package;
+  `docs/validation/dstability.md`: the comparison with D-Stability;
   `docs/guide/case-file.md`: the case file, the commands and the
   output files; `docs/guide/coupled.md`: the coupled run, the coupling
   file and its output; `docs/guide/limitations.md`: what the package
@@ -177,6 +190,16 @@ Cargo workspace, as isotache1d.
 - `validation/bishop-reference/`: `reference.py`, an independent
   calculation in pure Python (phi = 0 stability numbers, Bishop on one
   circle), and its output `reference.csv`; the Bishop tests quote it
+- `validation/dstability/`: the comparison with D-Stability. `stix.py`
+  (a case as a `.stix` file and back, the results of a computed file;
+  Deltares GEOLib), `make_cases.py` (writes `cases/*.toml`, 17 cases,
+  and `stix/*.stix`; change the script, not the cases), `compare.py`
+  (runs the program on a computed `.stix` file: slices, factor of
+  safety on its slip plane, own search), `fetch_public.py`; `public/`
+  holds the cases `compare.py` made from the D-Stability tutorial and
+  `example_1.stix` of GEOLib's test data, and `comparison.csv`, which
+  `crates/cli/tests/dstability.rs` holds against the program. No
+  `.stix` file is committed. The page is `docs/validation/dstability.md`
 - `benchmarks/README.md`: benchmark results, their sources, and the
   not-reproduced table
 
@@ -196,7 +219,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9, 17 and 18 in WP10, 19 in WP13. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9, 17 and 18 in WP10, 19 in WP13; WP12 added the state options to 11. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -295,7 +318,16 @@ and tested.
     (6.1; default `psi = phi`, unlike D-Stability's 0), SHANSEP (6.13),
     Su table as `table(sigma_y') * (sigma_v'/sigma_y')^(1-m)` (6.18). A
     state point holds for its whole polygon and goes before state lines;
-    state lines are not extrapolated. `strength_above` applies at and
+    state lines are not extrapolated. Options that are off by default
+    and then change nothing, each what D-Stability does: `extend` holds
+    the value of the highest state line above it and of the lowest
+    below it; `value_below` of a line makes the value jump there (a
+    point on the line has the upper value); a state point can have a
+    kind of its own (`State::with_point`); and in the case file a yield
+    stress with `at_point` holds at the point, its polygon getting the
+    POP `value - sigma_v'` of that point (not below 0, `sigma_v'` from
+    `StageData::effective_stress` of the stage without its state).
+    `strength_above` applies at and
     above the phreatic line and everywhere without water. An su field
     replaces undrained models only.
 12. **Constraints on a slip plane.** `min_depth`: the highest slice,

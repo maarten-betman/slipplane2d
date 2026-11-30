@@ -1,0 +1,42 @@
+# spencer-search: comparison with D-Stability.
+# Spencer with its search on the case of spencer-dry: four points, the two in the middle free on vertical lines.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "firm clay"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+strength = { model = "mohr_coulomb", c = 10.0, phi = 20.0 }
+
+[[polygon]]
+soil = "firm clay"
+points = [[10.0, 0.0], [20.0, 5.0], [40.0, 5.0], [40.0, 0.0]]
+
+[[polygon]]
+soil = "firm clay"
+points = [[-20.0, -10.0], [40.0, -10.0], [40.0, 0.0], [10.0, 0.0], [-20.0, 0.0]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "spencer"
+
+[spencer_search]
+seed = 1
+
+[[spencer_search.point]]
+from = [-2.0, 0.0]
+to = [9.0, 0.0]
+
+[[spencer_search.point]]
+from = [9.5, -0.5]
+to = [9.5, -6.0]
+
+[[spencer_search.point]]
+from = [16.0, -0.5]
+to = [16.0, -6.0]
+
+[[spencer_search.point]]
+from = [20.5, 5.0]
+to = [34.0, 5.0]

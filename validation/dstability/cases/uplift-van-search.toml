@@ -1,0 +1,66 @@
+# uplift-van-search: comparison with D-Stability.
+# Uplift-Van with its search on the same dike. The passive centre may not come below +5 m, so that the search does not end on the bound described in docs/theory/uplift-van.md.
+# Written by validation/dstability/make_cases.py; change the script, not this file.
+# Soil parameters are illustrative, not site data.
+
+[[soil]]
+name = "dike"
+gamma_unsat = 18.0
+gamma_sat = 18.0
+strength = { model = "mohr_coulomb", c = 2.0, phi = 27.5 }
+
+[[soil]]
+name = "crust"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "mohr_coulomb", c = 8.0, phi = 25.0 }
+
+[[soil]]
+name = "clay"
+gamma_unsat = 15.0
+gamma_sat = 15.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 22.0 }
+
+[[soil]]
+name = "sand"
+gamma_unsat = 18.0
+gamma_sat = 20.0
+strength = { model = "mohr_coulomb", c = 0.0, phi = 32.5 }
+
+[[polygon]]
+soil = "dike"
+points = [[5.0, 0.0], [40.0, 0.0], [25.0, 5.0], [20.0, 5.0]]
+
+[[polygon]]
+soil = "crust"
+points = [[-50.0, -2.0], [60.0, -2.0], [60.0, 0.0], [40.0, 0.0], [5.0, 0.0], [-50.0, 0.0]]
+
+[[polygon]]
+soil = "clay"
+points = [[-50.0, -5.0], [60.0, -5.0], [60.0, -2.0], [-50.0, -2.0]]
+
+[[polygon]]
+soil = "sand"
+points = [[-50.0, -12.0], [60.0, -12.0], [60.0, -5.0], [-50.0, -5.0]]
+
+[water]
+phreatic = [[-50.0, -0.5], [5.0, -0.5], [22.0, 3.0], [28.0, 4.0], [60.0, 4.0]]
+
+[[water.reference_line]]
+line = [[-50.0, -3.5], [60.0, -3.5]]
+head = [[-50.0, -0.5], [5.0, -0.5], [22.0, 3.0], [28.0, 4.0], [60.0, 4.0]]
+
+[[water.reference_line]]
+line = [[-50.0, -5.0], [60.0, -5.0]]
+head = [[-50.0, 2.2], [5.0, 2.5], [28.0, 4.0], [60.0, 4.0]]
+
+[settings]
+max_slice_width = 0.25
+direction = "left"
+method = "uplift_van"
+
+[uplift_van_search]
+left = { x = [-30.0, 15.0], y = [5.0, 20.0] }
+right = { x = [-5.0, 26.0], y = [5.0, 25.0] }
+tangent = [-7.0, -2.0]
+seed = 1

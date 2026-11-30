@@ -72,16 +72,29 @@ Without `[water]` there is no pore pressure and all soil has its unsaturated wei
 ```toml
 [state]
 kind = "pop"                # "pop", "ocr" or "yield_stress"
+extend = false              # default; true holds the value of the outer lines above and below them
 [[state.point]]             # a value for the whole polygon the point lies in
 x = -30.0
 y = -6.0
 value = 10.0
+# kind = "yield_stress"     # a kind of its own for this point
+# at_point = true           # with a yield stress: it holds at the point, the polygon gets the POP that gives it
 [[state.line]]              # values along a line, [x, value] points
 line = [[-40.0, -1.0], [40.0, -1.0]]
 value = [[-40.0, 15.0], [40.0, 15.0]]
+# value_below = [[-40.0, 20.0], [40.0, 20.0]]   # the value just below the line, when it jumps there
 ```
 
 Without `[state]`, and wherever no point or pair of lines gives a value, the soil is normally consolidated. The state is used by `shansep` and `su_table`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `extend` | `false` | Above the highest state line its value holds, below the lowest line its `value_below` (or its value). Without it there is no value outside the lines |
+| `kind` in a point | that of `[state]` | POP in one polygon and a yield stress in another. State lines always have the kind of `[state]` |
+| `at_point` in a point | `false` | Only with a yield stress: the value is the yield stress at the point itself, and the polygon gets the POP `value - sigma_v'` of that point, not below zero. Without it the value is the yield stress in the whole polygon |
+| `value_below` in a line | the `value` | The value just below the line. On the line and above it `value` holds |
+
+`extend`, `at_point` and `value_below` are what D-Stability does with its state lines and state points; a case made from a D-Stability file has them (see [the comparison](../validation/dstability.md)).
 
 ## Settings
 

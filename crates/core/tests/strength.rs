@@ -107,8 +107,8 @@ fn state_lines_are_interpolated_along_the_vertical() {
     let line = |p: &[(f64, f64)]| Polyline::new("line", p).unwrap();
     // POP 30 to 10 along a line at +8, POP 5 along a line at +4; both end at x = 30
     let lines = vec![
-        StateLine { line: line(&[(0.0, 8.0), (30.0, 8.0)]), value: line(&[(0.0, 30.0), (30.0, 10.0)]) },
-        StateLine { line: line(&[(0.0, 4.0), (30.0, 4.0)]), value: line(&[(0.0, 5.0), (30.0, 5.0)]) },
+        StateLine::new(line(&[(0.0, 8.0), (30.0, 8.0)]), line(&[(0.0, 30.0), (30.0, 10.0)])),
+        StateLine::new(line(&[(0.0, 4.0), (30.0, 4.0)]), line(&[(0.0, 5.0), (30.0, 5.0)])),
     ];
     let state = State::new(&g, StateKind::Pop, &[], lines).unwrap();
     let (mut between, mut outside) = (0, 0);
@@ -127,6 +127,77 @@ fn state_lines_are_interpolated_along_the_vertical() {
         assert!(close(b.sigma_y.unwrap(), sv + pop), "x = {x}, y = {y}");
     }
     assert!(between > 5 && outside > 5);
+}
+
+#[test]
+fn a_state_line_can_jump_and_an_extended_state_holds_its_outer_values() {
+    let g = ground(Strength::Shansep { s: 0.25, m: 0.8 }, None);
+    let w = water();
+    let line = |p: &[(f64, f64)]| Polyline::new("line", p).unwrap();
+    let flat = |v: f64| line(&[(0.0, v), (30.0, v)]);
+    // at +8: POP 10 on and above the line, 20 below it; at +4: 20 on the line, 2 below it
+    let lines = || {
+        vec![
+            StateLine { line: flat(8.0), value: flat(10.0), value_below: Some(flat(20.0)) },
+            StateLine { line: flat(4.0), value: flat(14.0), value_below: Some(flat(2.0)) },
+        ]
+    };
+    for extend in [false, true] {
+        let state = State::new(&g, StateKind::Pop, &[], lines()).unwrap().extended(extend);
+        let (mut above, mut between, mut below) = (0, 0, 0);
+        for (s, b) in along_v(&g, Some(&w), Some(&state)) {
+            let (x, y) = (s.x_mid, s.base_mid);
+            let pop = if x > 30.0 {
+                0.0
+            } else if y > 8.0 {
+                above += 1;
+                if extend { 10.0 } else { 0.0 }
+            } else if y >= 4.0 {
+                between += 1;
+                // from 20 just below the upper line to 14 on the lower one
+                if y == 8.0 { 10.0 } else { 20.0 + (14.0 - 20.0) * (8.0 - y) / 4.0 }
+            } else {
+                below += 1;
+                if extend { 2.0 } else { 0.0 }
+            };
+            assert!(close(b.sigma_y.unwrap(), sigma_v_eff(y) + pop), "extend = {extend}, x = {x}, y = {y}");
+        }
+        assert!(above > 2 && between > 5 && below > 5, "{above} {between} {below}");
+    }
+}
+
+#[test]
+fn a_state_point_can_have_a_kind_of_its_own() {
+    // two polygons side by side: POP in the left one, a yield stress in the right one
+    let clay = Soil::new("clay", GAMMA_UNSAT, GAMMA_SAT, Strength::Shansep { s: 0.25, m: 0.8 });
+    let g = Geometry::new(
+        vec![clay],
+        vec![Polygon::new(0, &[(0.0, 0.0), (20.0, 0.0), (20.0, 10.0), (0.0, 10.0)]), Polygon::new(0, &[(20.0, 0.0), (40.0, 0.0), (40.0, 10.0), (20.0, 10.0)])],
+    )
+    .unwrap();
+    let w = water();
+    let state = State::new(&g, StateKind::Pop, &[StatePoint { x: 5.0, y: 5.0, value: 12.0 }], vec![])
+        .unwrap()
+        .with_point(&g, 1, StatePoint { x: 30.0, y: 5.0, value: 60.0 }, StateKind::YieldStress)
+        .unwrap();
+    let (mut left, mut right) = (0, 0);
+    for (s, b) in along_v(&g, Some(&w), Some(&state)) {
+        let sv = sigma_v_eff(s.base_mid);
+        let expected = if s.x_mid < 20.0 {
+            left += 1;
+            sv + 12.0
+        } else {
+            right += 1;
+            sv.max(60.0)
+        };
+        assert!(close(b.sigma_y.unwrap(), expected), "x = {}, y = {}", s.x_mid, s.base_mid);
+    }
+    assert!(left > 5 && right > 5);
+    // the rules of a state point hold for it too
+    let twice = state.clone().with_point(&g, 1, StatePoint { x: 35.0, y: 2.0, value: 80.0 }, StateKind::YieldStress);
+    assert!(matches!(twice, Err(Error::InvalidInput(m)) if m.contains("has a state point already")));
+    let ocr = state.with_point(&g, 1, StatePoint { x: 35.0, y: 20.0, value: 2.0 }, StateKind::Ocr);
+    assert!(matches!(ocr, Err(Error::InvalidInput(m)) if m.contains("is not in the soil")));
 }
 
 #[test]

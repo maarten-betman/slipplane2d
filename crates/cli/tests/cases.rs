@@ -199,6 +199,33 @@ fn bad_cases() -> Vec<(String, &'static str)> {
             format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.line]]\nline = [[0.0, 2.0]]\nvalue = [[0.0, 5.0], [40.0, 5.0]]\n"),
             "state line 0: a polyline needs at least 2 points",
         ),
+        // a state line with a jump, and a state point with a kind of its own
+        (
+            format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.line]]\nline = [[0.0, 2.0], [40.0, 2.0]]\nvalue = [[0.0, 5.0], [40.0, 5.0]]\nvalue_below = [[0.0, -1.0], [40.0, -1.0]]\n"),
+            "state line 0: POP must be zero or more",
+        ),
+        (
+            format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.line]]\nline = [[0.0, 2.0], [40.0, 2.0]]\nvalue = [[0.0, 5.0], [40.0, 5.0]]\nvalue_below = [[0.0, 1.0]]\n"),
+            "state line 0: value_below: a polyline needs at least 2 points",
+        ),
+        (format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.point]]\nx = 5.0\ny = 2.0\nvalue = 2.0\nkind = \"age\"\n"), "parse: "),
+        (
+            format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.point]]\nx = 5.0\ny = 2.0\nvalue = 0.5\nkind = \"ocr\"\n"),
+            "state point 0: OCR must be 1 or more",
+        ),
+        (
+            format!("{BASE}\n[state]\nkind = \"pop\"\n[[state.point]]\nx = 5.0\ny = 2.0\nvalue = 10.0\nat_point = true\n"),
+            "state point 0: at_point is for a point of kind \"yield_stress\"",
+        ),
+        (
+            format!("{BASE}\n[state]\nkind = \"yield_stress\"\n[[state.point]]\nx = 5.0\ny = 2.0\nvalue = -4.0\nat_point = true\n"),
+            "state point 0: the yield stress must be positive",
+        ),
+        (
+            format!("{BASE}\n[state]\nkind = \"yield_stress\"\n[[state.point]]\nx = 5.0\ny = 20.0\nvalue = 40.0\nat_point = true\n"),
+            "state point 0 (5, 20) is not in the soil",
+        ),
+        (format!("{BASE}\n[state]\nkind = \"pop\"\nextend = 1\n"), "parse: "),
     ]
 }
 
@@ -274,6 +301,34 @@ fn the_parts_of_a_case_reach_the_model() {
     assert!(water.suction() && water.reference_lines().len() == 1);
     assert_eq!(water.level(20.0).unwrap(), 5.0);
     assert!((water.pressure_from_heads(20.0, 1.0).unwrap() - slipplane2d::GAMMA_W * 7.0).abs() < 1e-12);
+}
+
+/// A yield stress that holds at its state point: the polygon gets the POP
+/// that gives it there, by hand. The point lies 8 m below the surface and
+/// 2 m below the water: 15 * 6 + (17 - 9.81) * 2 = 104.38 kPa.
+#[test]
+fn a_yield_stress_at_a_point_is_a_pop_for_its_polygon() {
+    let shansep = BASE.replace("{ model = \"su\", su = 20.0 }", "{ model = \"shansep\", s = 0.25, m = 0.8 }");
+    let state = |value: f64, at_point: bool| {
+        format!("{shansep}\n[state]\nkind = \"yield_stress\"\n[[state.point]]\nx = 30.0\ny = 2.0\nvalue = {value:?}\nat_point = {at_point}\n")
+    };
+    let stress = 15.0 * 6.0 + (17.0 - slipplane2d::GAMMA_W) * 2.0;
+    let differences = |text: &str| -> Vec<(f64, f64)> {
+        let outcome = Case::from_toml(text).unwrap().run().unwrap();
+        assert!(outcome.best.slices.len() > 20);
+        outcome.best.slices.iter().map(|s| (s.strength.sigma_y.unwrap(), s.strength.sigma_v_eff.max(0.0))).collect()
+    };
+    for (y, sv) in differences(&state(130.0, true)) {
+        assert!((y - sv - (130.0 - stress)).abs() < 1e-9, "{y} {sv}");
+    }
+    // a yield stress below the stress at the point: normally consolidated
+    for (y, sv) in differences(&state(80.0, true)) {
+        assert!((y - sv).abs() < 1e-9, "{y} {sv}");
+    }
+    // without `at_point` the value is the yield stress in the whole polygon
+    for (y, sv) in differences(&state(130.0, false)) {
+        assert!((y - sv.max(130.0)).abs() < 1e-9, "{y} {sv}");
+    }
 }
 
 /// Fredlund and Krahn (1977), case 1, by Spencer and by Bishop on the

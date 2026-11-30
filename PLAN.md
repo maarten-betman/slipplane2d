@@ -245,14 +245,50 @@ Done: WP0 to WP8.
   - Not done: correlations, spatial variability, variation of unit
     weights or water, FORM (decide now, see decision 6).
 
-Next: WP12, then WP14.
+- WP12: the comparison with D-Stability, as far as it goes without the
+  owner's runs. `validation/dstability/`: `stix.py` (a case as a `.stix`
+  file and back, and the results of a computed file, with GEOLib),
+  `make_cases.py` (17 cases of our own, as TOML and as `.stix`),
+  `compare.py` (the three levels of tier 3 for any computed file),
+  `fetch_public.py`. Done-when: tier 3 acceptance or an explained
+  difference per case.
+  - Compared: the tutorial of the manual as saved by D-Stability 2025.01
+    and 2023.00, and a small example, from the public test data of
+    GEOLib. Bishop is accepted (0.0004 and 0.0007 on its circles, 0.0005
+    after the search, slices within 0.36 %). Spencer is 0.006 and 0.029
+    lower, with slices that agree: the inclination of the interslice
+    force (convention 15), recorded and not tuned. See
+    `docs/validation/dstability.md`.
+  - **Not compared: Uplift-Van, a circle that cuts off two bodies, and
+    the 17 cases of our own.** They need the owner to run
+    `validation/dstability/stix/*.stix` in D-Stability (decision 7) and
+    `compare.py` on the result.
+  - The case file got four options to hold what a D-Stability file has,
+    all off by default: `extend` in `[state]`, `value_below` in a state
+    line, `kind` and `at_point` in a state point (convention 11). The
+    first run of the tutorial was 0.015 low on Bishop because a yield
+    stress in a state point is a POP at that point in D-Stability.
+  - `make_cases.py` takes the TOML dict as the one source and writes
+    both; the `.stix` import the plan called optional is `from_stix`,
+    and `compare.py` uses it for any file.
+  - The end-section moment (manual 7.3.2.2) is not needed: Bishop agrees
+    on undrained soil without it. State points and lines together agree
+    on the tutorial. The yield stress through stages (S7, "as it was")
+    agrees on the tutorial's two stages with a load.
+  - GEOLib 2.9.1: `add_soil_layer_consolidations` fails outside the
+    first scenario, a yield stress in a state point has no argument, a
+    positive line load angle leans towards -x. All worked around in
+    `stix.py`.
+  - Decision 6 (FORM) is still open: decide after the owner's runs.
+
+Next: the owner's D-Stability runs of WP12, then WP14.
 
 Notes for later work packages:
 
 - A circle that cuts off several bodies: all are computed and the lowest
-  factor of safety counts, where D-Stability takes the largest body. In
-  WP12 expect differences from D-Stability on cases with a ditch or a
-  steep toe, and report them as such.
+  factor of safety counts, where D-Stability takes the largest body.
+  Expect a difference from D-Stability on `bishop-ditch` when the owner
+  runs it, and report it as such.
 - The case file has one stage and no fields (W4, S8): fields come from a
   coupled run (WP7), stages with WP10. Output is CSV only; JSON (IO2 says
   "CSV or JSON") was not needed yet.
@@ -260,7 +296,7 @@ Notes for later work packages:
   `the_grid_moves_to_the_minimum`). D-Stability's rule is the same.
 - D-Stability adds a resisting moment from the end sections for undrained
   soil (manual 7.3.2.2). It is not built and not in the requirements;
-  decide in WP12 whether the comparison needs it.
+  the comparison of WP12 did not need it.
 - Speed (N10): 93 025 circles on ACADS 1(a) with 0.5 m slices take 0.75 s
   on the build machine (4 cores), without a spatial index. A coupled
   stage has some 250 polygons; the example (2210 circles per stage, 10
@@ -269,8 +305,9 @@ Notes for later work packages:
   slices go over all polygons; an index of polygons per strip of x would
   help. Do it before Monte Carlo on coupled runs (WP13).
 - State points and lines: D-Stability lets a state line interpolate to
-  zero at a layer with a state point; here they do not interact. Compare
-  in WP12 on a case that has both.
+  zero at a layer with a state point; here they do not interact. The
+  tutorial has both and agrees (WP12), but no slip plane there passes
+  from a layer with a point to one with lines.
 - A level surface gives circles with a driving moment of rounding size
   and a factor of safety of 1e3 and more instead of `NoDrivingMoment`
   (seen in a coupled stage with level fill, although the threshold is
@@ -297,7 +334,7 @@ answer is given, the recommendation stands.
 | 4 | Repository: this separate repository with a coupling crate, or crates inside isotache1d | Separate (this repository) | WP0 |
 | 5 | Names of the crates, the binary and the Python module. The repository is `slipplane2d` | **Decided 2026-11-30:** core crate `slipplane2d`, binary `slipplane`, Python `slipplane-stability` | WP0, WP11 |
 | 6 | Reliability scope: Monte Carlo only, or also FORM and fragility curves as in D-Stability | **Decided 2026-11-30:** Monte Carlo first, decide on FORM after WP13 | WP13 |
-| 7 | D-Stability runs: can the owner run D-Stability for tier 3, which version, and may `.stix` files written by our own scripts be committed | **Decided 2026-11-30:** the owner runs D-Stability on cases we prepare (version still to be named); `.stix` files are not committed, only the script that writes them and the reference numbers as CSV | WP12 |
+| 7 | D-Stability runs: can the owner run D-Stability for tier 3, which version, and may `.stix` files written by our own scripts be committed | **Decided 2026-11-30:** the owner runs D-Stability on cases we prepare (version still to be named); `.stix` files are not committed, only the script that writes them and the reference numbers as CSV. WP12 used public files saved by 2025.01 and 2023.00 in the meantime; the owner's runs of `validation/dstability/stix/` are still to come | WP12 |
 | 8 | Later features: which of earthquake, geotextiles and design values with partial factors to plan | None for now | after WP10 |
 | 9 | Python packaging: one distribution with both models, or two that work together | **Decided 2026-11-30:** two, with the coupling in this package | WP11 |
 | 10 | Methods beyond D-Stability: Morgenstern-Price or Janbu, for benchmarks that quote them | Not now; Spencer covers the rigorous case | WP8 |

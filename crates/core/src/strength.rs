@@ -124,20 +124,43 @@ pub struct StatePoint {
 
 /// Values along a line in the cross-section: `value` gives the value
 /// against x. Between two state lines the value is linear along the
-/// vertical.
+/// vertical. With `value_below` the value jumps at the line: `value`
+/// holds on and above it, `value_below` below it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StateLine {
     pub line: Polyline,
     pub value: Polyline,
+    pub value_below: Option<Polyline>,
+}
+
+impl StateLine {
+    /// A line with one value, above and below.
+    pub fn new(line: Polyline, value: Polyline) -> Self {
+        StateLine { line, value, value_below: None }
+    }
+
+    /// (value on and above the line, value below it) at `x`.
+    fn values_at(&self, x: f64) -> Option<(f64, f64)> {
+        let above = self.value.y_at(x)?;
+        let below = match &self.value_below {
+            Some(b) => b.y_at(x)?,
+            None => above,
+        };
+        Some((above, below))
+    }
 }
 
 /// The yield stress of one stage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
     kind: StateKind,
-    /// value per polygon of the geometry, from the state points
-    per_polygon: Vec<Option<f64>>,
+    /// value per polygon of the geometry, from the state points, with
+    /// what it means
+    per_polygon: Vec<Option<(f64, StateKind)>>,
     lines: Vec<StateLine>,
+    /// hold the value of the highest line above it and of the lowest
+    /// line below it
+    extend: bool,
     yield_field: Option<(Field, Vec<usize>)>,
     su_field: Option<(Field, Vec<usize>)>,
 }
@@ -164,16 +187,37 @@ impl State {
                 .polygon_at(p.x, p.y)
                 .ok_or_else(|| Error::InvalidInput(format!("state point {i} ({}, {}) is not in the soil", p.x, p.y)))?;
             require(per_polygon[ip].is_none(), || format!("state point {i} lies in polygon {ip}, which has a state point already"))?;
-            per_polygon[ip] = Some(p.value);
+            per_polygon[ip] = Some((p.value, kind));
         }
         for (i, l) in lines.iter().enumerate() {
-            for p in l.value.points() {
+            for p in l.value.points().iter().chain(l.value_below.iter().flat_map(|b| b.points())) {
                 check_value(kind, p.y, || format!("state line {i}"))?;
             }
         }
         let geometric: Vec<&Polyline> = lines.iter().map(|l| &l.line).collect();
         check_stacked(&geometric, "state line")?;
-        Ok(State { kind, per_polygon, lines, yield_field: None, su_field: None })
+        Ok(State { kind, per_polygon, lines, extend: false, yield_field: None, su_field: None })
+    }
+
+    /// One more state point, of a kind of its own: POP in one polygon
+    /// and a yield stress in another. The same rules as in `new`;
+    /// `index` names the point in a message.
+    pub fn with_point(mut self, geometry: &Geometry, index: usize, point: StatePoint, kind: StateKind) -> Result<Self, Error> {
+        check_value(kind, point.value, || format!("state point {index}"))?;
+        let ip = geometry
+            .polygon_at(point.x, point.y)
+            .ok_or_else(|| Error::InvalidInput(format!("state point {index} ({}, {}) is not in the soil", point.x, point.y)))?;
+        require(self.per_polygon[ip].is_none(), || format!("state point {index} lies in polygon {ip}, which has a state point already"))?;
+        self.per_polygon[ip] = Some((point.value, kind));
+        Ok(self)
+    }
+
+    /// Hold the value of the highest state line above it and that of the
+    /// lowest line below it, as D-Stability does. Off by default: then
+    /// there is no value outside the lines.
+    pub fn extended(mut self, extend: bool) -> Self {
+        self.extend = extend;
+        self
     }
 
     /// A state without points and lines: normally consolidated, unless a
@@ -183,6 +227,7 @@ impl State {
             kind: StateKind::YieldStress,
             per_polygon: vec![None; geometry.polygons().len()],
             lines: Vec::new(),
+            extend: false,
             yield_field: None,
             su_field: None,
         }
@@ -203,25 +248,38 @@ impl State {
         self
     }
 
-    /// The state value at a point, if a state point or two state lines
-    /// give one. Nothing is extrapolated above the highest or below the
-    /// lowest line, or beyond the ends of a line.
-    fn value(&self, polygon: usize, x: f64, y: f64) -> Option<f64> {
+    /// The state value at a point and what it means, if a state point
+    /// or the state lines give one. Above the highest and below the
+    /// lowest line there is a value only when the state is extended, and
+    /// never beyond the ends of a line. A point on a line has the value
+    /// on the line, not the one below it.
+    fn value(&self, polygon: usize, x: f64, y: f64) -> Option<(f64, StateKind)> {
         if let Some(v) = self.per_polygon.get(polygon).copied().flatten() {
             return Some(v);
         }
-        let mut above: Option<(f64, f64)> = None;
+        // (elevation, value on the line, value below it) of the line above the point
+        let mut above: Option<(f64, f64, f64)> = None;
         for l in &self.lines {
-            let (Some(yl), Some(v)) = (l.line.y_at(x), l.value.y_at(x)) else { continue };
+            let (Some(yl), Some((v, v_below))) = (l.line.y_at(x), l.values_at(x)) else { continue };
             if yl >= y {
-                above = Some((yl, v));
+                above = Some((yl, v, v_below));
             } else {
-                let (ya, va) = above?;
-                return Some(va + (v - va) * (ya - y) / (ya - yl));
+                return match above {
+                    Some((ya, va, _)) if ya == y => Some(va),
+                    Some((ya, _, vb)) => Some(vb + (v - vb) * (ya - y) / (ya - yl)),
+                    // above the highest line
+                    None => self.extend.then_some(v),
+                }
+                .map(|v| (v, self.kind));
             }
         }
-        // on the lowest line itself
-        above.filter(|a| a.0 == y).map(|a| a.1)
+        // on the lowest line itself, or below it
+        match above {
+            Some((ya, va, _)) if ya == y => Some(va),
+            Some((_, _, vb)) if self.extend => Some(vb),
+            _ => None,
+        }
+        .map(|v| (v, self.kind))
     }
 
     /// Yield stress at a point with effective vertical stress
@@ -238,11 +296,11 @@ impl State {
                 return Ok(v.max(sv));
             }
         }
-        Ok(match (self.value(polygon, x, y), self.kind) {
-            (None, _) => sv,
-            (Some(v), StateKind::Pop) => sv + v,
-            (Some(v), StateKind::Ocr) => sv * v,
-            (Some(v), StateKind::YieldStress) => v.max(sv),
+        Ok(match self.value(polygon, x, y) {
+            None => sv,
+            Some((v, StateKind::Pop)) => sv + v,
+            Some((v, StateKind::Ocr)) => sv * v,
+            Some((v, StateKind::YieldStress)) => v.max(sv),
         })
     }
 }

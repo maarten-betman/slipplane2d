@@ -4,7 +4,8 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file, from Rust and from Python, and so does the coupled run on an isotache1d settlement case (with Bishop). The Python package is not on PyPI.
+- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file, from Rust and from Python, and so does the coupled run on an isotache1d settlement case. The Python package is not on PyPI.
+- Compared with D-Stability on its tutorial: Bishop agrees, Spencer differs by a known cause, Uplift-Van has not been compared. See [the comparison](../validation/dstability.md).
 - Monte Carlo over strength parameters works, alone and joint with the settlement model. FORM does not exist.
 
 ## Monte Carlo
@@ -56,8 +57,9 @@ The package is under construction. This page lists what the parts that exist do 
 
 - One undrained strength for all directions of shearing: no difference between compression, simple shear and extension.
 - No strain softening and no dependence on the rate of loading.
-- State lines are not extrapolated. Above the highest line, below the lowest and beyond their ends the soil is normally consolidated, without a warning.
-- A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field.
+- State lines are not extrapolated unless `extend` is on. Above the highest line, below the lowest and beyond their ends the soil is then normally consolidated, without a warning. D-Stability always holds the outer values.
+- A state point gives one value to its whole polygon. A value that varies inside a polygon needs state lines or a field. A yield stress in a state point is the yield stress of the whole polygon unless `at_point` is on; D-Stability reads it as the yield stress at the point.
+- State lines all have the kind of the state; only state points can have a kind of their own.
 - The yield stress is not yet carried from one stage to the next; that comes with the stages.
 - The default dilatancy angle is the friction angle (classic Mohr-Coulomb). D-Stability's advanced model has 0 as default.
 
@@ -80,14 +82,14 @@ The package is under construction. This page lists what the parts that exist do 
 - The search tends to put the centre of the passive circle on the lower bound of its rectangle: a small, steep passive circle is cheap in Bishop's formula with its limit on the base angle. The result then depends on that bound. Choose it on purpose; see [Uplift-Van](../theory/uplift-van.md).
 - Only a body that reaches over both centres is computed. A slip plane whose body lies on one circle is rejected, not computed as a circle.
 - The force on the passive bar acts at a third of its height, an assumption of the method. When the moments put the active force outside its bar it is put at the end of the bar and the result says so.
-- No published benchmark was run: the checks are identities and a hand calculation. The comparison with D-Stability follows.
+- No published benchmark was run and no result of D-Stability was available: the checks are identities and a hand calculation. Two cases are ready to be run in D-Stability (`validation/dstability/cases/uplift-van*.toml`).
 - The optimiser is differential evolution, where D-Stability has a particle swarm. It is seeded and repeatable, but does not prove that it found the lowest value.
 - There is no grid search over two grids of centres ("two circles tangent" in D-Stability).
 
 ## Spencer and its search
 
 - One inclination for all interslice forces. Other interslice functions (Morgenstern-Price with a half sine) are not there; published values for those differ from Spencer in the second or third decimal.
-- The inclination applies to the effective interslice force; the water pressure on the sides of a slice is horizontal. Programs that put one angle on the total force, as D-Stability describes it, give slightly different results on slopes with water.
+- The inclination applies to the effective interslice force; the water pressure on the sides of a slice is horizontal. D-Stability puts one angle on the total force. On the two Spencer slip planes of its tutorial, a dike at high water, that gives 0.006 and 0.029 more than here (1.085 and 1.761 against 1.079 and 1.731).
 - Where the soil at the crest would have to pull, the interslice force is negative and the thrust line leaves the body. Nothing is cut off; there is no tension crack. `run` says at how many slice boundaries the thrust line lies outside the body.
 - A slip plane that cannot be brought into equilibrium (a very steep exit, for example) has no result. In a search it is skipped.
 - A search point moves on one line. The search cannot find a slip plane that needs a point off its line; put the lines where the plane should run, and look at the warning about points at the end of their line.
