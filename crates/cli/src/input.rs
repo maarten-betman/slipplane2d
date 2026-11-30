@@ -8,9 +8,10 @@
 use crate::CliError;
 use serde::Deserialize;
 use slipplane2d::{
-    bishop, bishop_search, spencer, spencer_search, BishopGrid, BishopResult, Circle, Direction, Error, Geometry, Layer,
-    Optimiser, Polygon, Polyline, Range, ReferenceLine, SearchPoint, SearchResult, Settings, SlipPlane, Soil, SpencerArea,
-    SpencerResult, SpencerSearch, Stage, State, StateKind, StateLine, StatePoint, Strength, Water,
+    bishop, bishop_search, spencer, spencer_search, uplift_van, uplift_van_search, BishopGrid, BishopResult, Circle, Direction,
+    DualCircle, Error, Geometry, Interval, Layer, Optimiser, Polygon, Polyline, Range, ReferenceLine, SearchPoint, SearchResult,
+    Settings, SlipPlane, Soil, SpencerArea, SpencerResult, SpencerSearch, Stage, State, StateKind, StateLine, StatePoint, Strength,
+    UpliftVanArea, UpliftVanResult, UpliftVanSearch, Water,
 };
 use std::path::Path;
 
@@ -33,6 +34,56 @@ struct CaseFile {
     plane: Option<PlaneIn>,
     search: Option<SearchIn>,
     spencer_search: Option<SpencerSearchIn>,
+    uplift_van: Option<UpliftVanIn>,
+    uplift_van_search: Option<UpliftVanSearchIn>,
+}
+
+/// One slip plane of two circles: the two centres and the tangent line.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpliftVanIn {
+    left: Point,
+    right: Point,
+    tangent: f64,
+}
+
+/// One number (fixed), or `[min, max]`.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(untagged)]
+enum IntervalIn {
+    One(f64),
+    Two(f64, f64),
+}
+
+impl From<IntervalIn> for Interval {
+    fn from(i: IntervalIn) -> Self {
+        match i {
+            IntervalIn::One(v) => Interval { min: v, max: v },
+            IntervalIn::Two(min, max) => Interval { min, max },
+        }
+    }
+}
+
+/// The rectangle a centre is searched in.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CentreIn {
+    x: IntervalIn,
+    y: IntervalIn,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpliftVanSearchIn {
+    left: CentreIn,
+    right: CentreIn,
+    tangent: IntervalIn,
+    #[serde(default)]
+    seed: u64,
+    #[serde(default = "default_population")]
+    population: usize,
+    #[serde(default = "default_generations")]
+    generations: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -192,6 +243,8 @@ enum MethodIn {
     #[default]
     Bishop,
     Spencer,
+    #[serde(rename = "uplift_van")]
+    UpliftVan,
 }
 
 /// The method of a case.
@@ -199,6 +252,7 @@ enum MethodIn {
 pub enum Method {
     Bishop,
     Spencer,
+    UpliftVan,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -289,6 +343,7 @@ impl SettingsIn {
         let method = match self.method {
             MethodIn::Bishop => Method::Bishop,
             MethodIn::Spencer => Method::Spencer,
+            MethodIn::UpliftVan => Method::UpliftVan,
         };
         let settings = Settings {
             max_slice_width: self.max_slice_width,
@@ -324,6 +379,10 @@ pub enum Task {
     Search(BishopGrid),
     /// a search with the optimiser (Spencer)
     SpencerSearch(SpencerArea, Optimiser),
+    /// one slip plane of two circles (Uplift-Van)
+    UpliftVan(DualCircle),
+    /// a search with the optimiser (Uplift-Van)
+    UpliftVanSearch(UpliftVanArea, Optimiser),
 }
 
 /// A case, ready to run.
@@ -346,11 +405,21 @@ pub struct SpencerOutcome {
     pub search: Option<SpencerSearch>,
 }
 
+/// The result of an Uplift-Van run.
+#[derive(Clone, Debug)]
+pub struct UpliftVanOutcome {
+    /// the slip plane of the case, or the critical one of the search
+    pub best: UpliftVanResult,
+    /// the search, when there was one
+    pub search: Option<UpliftVanSearch>,
+}
+
 /// The result of a case, by its method.
 #[derive(Clone, Debug)]
 pub enum Answer {
     Bishop(Outcome),
     Spencer(SpencerOutcome),
+    UpliftVan(UpliftVanOutcome),
 }
 
 impl Answer {
@@ -359,6 +428,7 @@ impl Answer {
         match self {
             Answer::Bishop(o) => o.best.fs,
             Answer::Spencer(o) => o.best.fs,
+            Answer::UpliftVan(o) => o.best.fs,
         }
     }
 }
@@ -488,15 +558,25 @@ impl Case {
 
         let (settings, method) = file.settings.checked()?;
 
-        let given = [file.circle.is_some(), file.plane.is_some(), file.search.is_some(), file.spencer_search.is_some()];
+        let given = [
+            file.circle.is_some(),
+            file.plane.is_some(),
+            file.search.is_some(),
+            file.spencer_search.is_some(),
+            file.uplift_van.is_some(),
+            file.uplift_van_search.is_some(),
+        ];
         if given.iter().filter(|g| **g).count() != 1 {
             return Err(invalid(
-                "give one of [circle] (one slip circle), [plane] (one slip plane), [search] (a grid of circles) and \
-                 [spencer_search] (a search for a slip plane)"
+                "give one of [circle] (one slip circle), [plane] (one slip plane), [uplift_van] (one slip plane of two \
+                 circles), [search] (a grid of circles), [spencer_search] and [uplift_van_search] (a search for a slip plane)"
                     .into(),
             ));
         }
         let task = if let Some(c) = file.circle {
+            if method == Method::UpliftVan {
+                return Err(invalid("[circle] is for Bishop and Spencer; with Uplift-Van give [uplift_van]".into()));
+            }
             SlipPlane::circle(c.xc, c.yc, c.r)?;
             Task::Circle(Circle { xc: c.xc, yc: c.yc, r: c.r })
         } else if let Some(p) = file.plane {
@@ -519,6 +599,28 @@ impl Case {
             let optimiser = Optimiser { seed: s.seed, population: s.population, generations: s.generations };
             optimiser.validate()?;
             Task::SpencerSearch(area, optimiser)
+        } else if let Some(u) = file.uplift_van {
+            if method != Method::UpliftVan {
+                return Err(invalid("[uplift_van] needs method = \"uplift_van\"".into()));
+            }
+            let dual = DualCircle { xl: u.left.0, yl: u.left.1, xr: u.right.0, yr: u.right.1, tangent: u.tangent };
+            dual.validate()?;
+            Task::UpliftVan(dual)
+        } else if let Some(s) = file.uplift_van_search {
+            if method != Method::UpliftVan {
+                return Err(invalid("[uplift_van_search] needs method = \"uplift_van\"".into()));
+            }
+            let area = UpliftVanArea {
+                xl: s.left.x.into(),
+                yl: s.left.y.into(),
+                xr: s.right.x.into(),
+                yr: s.right.y.into(),
+                tangent: s.tangent.into(),
+            };
+            area.validate()?;
+            let optimiser = Optimiser { seed: s.seed, population: s.population, generations: s.generations };
+            optimiser.validate()?;
+            Task::UpliftVanSearch(area, optimiser)
         } else {
             return Err(invalid("the case does not say what to compute".into()));
         };
@@ -534,6 +636,7 @@ impl Case {
         match self.solve()? {
             Answer::Bishop(outcome) => Ok(outcome),
             Answer::Spencer(_) => Err(invalid("the case asks for Spencer, not Bishop".into())),
+            Answer::UpliftVan(_) => Err(invalid("the case asks for Uplift-Van, not Bishop".into())),
         }
     }
 
@@ -558,6 +661,13 @@ impl Case {
             (Method::Spencer, Task::SpencerSearch(area, optimiser)) => {
                 let search = spencer_search(&stage, area, optimiser, &self.settings)?;
                 Answer::Spencer(SpencerOutcome { best: search.best.clone(), search: Some(search) })
+            }
+            (Method::UpliftVan, Task::UpliftVan(dual)) => {
+                Answer::UpliftVan(UpliftVanOutcome { best: uplift_van(&stage, *dual, &self.settings)?, search: None })
+            }
+            (Method::UpliftVan, Task::UpliftVanSearch(area, optimiser)) => {
+                let search = uplift_van_search(&stage, area, optimiser, &self.settings)?;
+                Answer::UpliftVan(UpliftVanOutcome { best: search.best.clone(), search: Some(search) })
             }
             // `from_toml` refuses the other combinations
             _ => return Err(invalid("the method of the case does not fit what it asks for".into())),

@@ -10,10 +10,10 @@ in scope to Deltares D-Stability.
 The requirements are in `docs/requirements.md`, the roadmap in `PLAN.md`.
 Work through the plan one work package at a time.
 
-**Status:** WP0 to WP8 are done: geometry, slices, water, strength, Bishop
-with the grid search, Spencer with its search, the case file and the
-command line program, and the coupled run on an isotache1d settlement
-case. WP6 (the state that
+**Status:** WP0 to WP9 are done: geometry, slices, water, strength, Bishop
+with the grid search, Uplift-Van and Spencer with their search, the case
+file and the command line program, and the coupled run on an isotache1d
+settlement case. WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -42,9 +42,14 @@ Cargo workspace, as isotache1d.
     the soil column at an x, the total vertical stress at a point
   - `src/bishop.rs`   Bishop on a circle (`bishop`), the grid search with
     the moving grid and the safety overview (`bishop_search`), `Stage`
-  - `src/spencer.rs`  Spencer on any slip plane (`spencer`), the search
-    area and the seeded optimiser (`spencer_search`)
-  - `src/slip.rs`     slip planes: circle or polyline
+  - `src/spencer.rs`  Spencer on any slip plane (`spencer`), its search
+    area and search (`spencer_search`)
+  - `src/uplift.rs`   Uplift-Van on two circles with a horizontal part
+    (`uplift_van`), its search area and search (`uplift_van_search`)
+  - `src/optimise.rs` the seeded optimiser of the two searches
+    (differential evolution), not public
+  - `src/slip.rs`     slip planes: circle, two circles with a horizontal
+    part (`DualCircle`) or polyline
   - `src/slice.rs`    where a slip plane cuts the soil (`sliding_bodies`) and
     the slices above it (`slices`)
   - `src/strength.rs` strength models (`Strength`), the yield stress of a
@@ -59,7 +64,9 @@ Cargo workspace, as isotache1d.
     model against its formula (`strength.rs`), Bishop against closed
     forms, `reference.py` and ACADS 1(a) and 1(c) (`bishop.rs`), Spencer
     against the infinite slope, Fredlund and Krahn and ACADS 3, and its
-    optimiser against brute force (`spencer.rs`), one test per validation rule
+    optimiser against brute force (`spencer.rs`), Uplift-Van against
+    Bishop, a hand calculation, the submerged weight and brute force
+    (`uplift.rs`), one test per validation rule
     and per reason to reject (`validation.rs`)
 - `crates/couple` (`slipplane-couple`): a stage of the stability model
   from a state of an isotache1d run; depends on `core` and on the
@@ -79,13 +86,19 @@ Cargo workspace, as isotache1d.
     settlement case with the `isotache-cli` crate), the table of stages,
     `stages.csv` and a directory per stage
   - `tests/cases.rs`  the example, the ACADS cases, the output files, one
-    entry per rule of the case file (`bad_cases()`, and
-    `bad_spencer_cases()` for a Spencer case), and `check` against `run`
+    entry per rule of the case file (`bad_cases()`,
+    `bad_spencer_cases()` for a Spencer case and
+    `bad_uplift_van_cases()` for an Uplift-Van case), and `check`
+    against `run`
   - `tests/coupled.rs` the coupled example (its factors of safety), its
     files, one entry per rule of the coupling file (`bad_couplings()`),
     `--check` against a run
 - `examples/embankment.toml`: the example case, with every part of the
   case file commented; a CLI test holds its factor of safety (1.287)
+- `examples/uplift.toml`: a dike on soft clay over sand with a high
+  head, Uplift-Van with its search; a CLI test holds its factor of
+  safety (1.064) and that Bishop gives more;
+  `docs/assets/figures/uplift.png` is its figure
 - `examples/coupled/`: `settlement.toml` (an isotache1d case: an
   embankment in three lifts) and `coupling.toml`, with every key
   commented; a CLI test holds its factors of safety
@@ -99,6 +112,7 @@ Cargo workspace, as isotache1d.
   `docs/theory/water.md`: pore pressure and free water;
   `docs/theory/strength.md`: strength models and yield stress;
   `docs/theory/bishop.md`: Bishop, the grid search and its checks;
+  `docs/theory/uplift-van.md`: Uplift-Van, its search and its checks;
   `docs/theory/spencer.md`: Spencer, its search and its checks;
   `docs/theory/coupling.md`: what a coupled stage is made of;
   `docs/guide/case-file.md`: the case file, the commands and the
@@ -135,7 +149,7 @@ nowhere else.
 ## Numerical conventions that must not change silently
 
 Conventions 0, 1, 3, 6 and 7 are fixed (WP1), 5 and 10 in WP2, 11 in WP3,
-2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8. The others are fixed in the
+2, 4 and 9 (searches) in WP4, 8 and 14 in WP7, 15 in WP8, 16 in WP9. The others are fixed in the
 work package that first needs them, written down here with their value,
 and tested.
 
@@ -302,6 +316,30 @@ and tested.
     made before its slip planes are computed (see 9). A slip plane
     without a result counts as infinitely bad. `on_bound` when a value
     is within 1e-3 of 0 or 1.
+
+16. **Uplift-Van.** Slip plane: `DualCircle`, the lower left quarter of
+    the left circle, the tangent line between the centres, the lower
+    right quarter of the right circle. The body is cut at the two
+    centres (the bars). Each circular part: moment equilibrium about its
+    centre with Bishop's `tau` (see 2 and 4) and a horizontal force on
+    its bar; middle part: horizontal equilibrium with
+    `tau = c + sigma_v' tan(phi)` or `su`. So
+    `F = (R_l S_l / d_l + S_m + R_r S_r / d_r) / |D|`,
+    `D = (M_r - P_r a_r) / d_r + (M_l + P_l a_l) / d_l + P_r - P_l - H`,
+    and the sign of `D` is the direction of sliding (symbols in
+    `docs/theory/uplift-van.md`). The pore water on a bar is
+    `side_water` of Spencer, a force of its own. The effective force on
+    the passive bar acts at a third of the bar; on the active bar where
+    the moments on the middle part about the tangent line put it, kept
+    between the tangent line and the surface (`arm_limited`), and at a
+    third when a bar force is a pull (`tension`). `F` and the arm are
+    iterated together from 1 and a third, to `F_TOLERANCE` and 1e-8 m,
+    at most 500 steps. Only a body that reaches over both centres is
+    computed (`NotBothCircles`). Two equal circles on one centre give
+    Bishop. Search: five values (left x, left y, right x, right y,
+    tangent line), each in its interval, with the optimiser of 15; a
+    slip plane with the right centre left of the left one has no
+    result; a fixed value is never on a bound.
 
 ## Branches
 

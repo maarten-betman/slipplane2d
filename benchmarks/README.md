@@ -36,6 +36,20 @@ The package is 0.002 below the lower of the two other Bishop results in both pro
 
 Not done yet: 1(b) (tension crack) and 1(d) (seismic load) need features that are not planned or come later; 2 (the Talbingo dam) has not been set up; 3 (the weak layer) is under Spencer below; 4 and 5 (external load, pore pressure) follow with work package 10.
 
+## Uplift-Van
+
+Tests in `crates/core/tests/uplift.rs`; the example case is `examples/uplift.toml`. No published benchmark for Uplift-Van was found that can be run without D-Stability, so these are identities and a hand calculation. Van (2001) was not opened.
+
+| Case | Reference | Package | Accepted | Test |
+| --- | --- | --- | --- | --- |
+| Two equal circles on one centre, drained, undrained, with and without water | Bishop on that circle | equal | 1e-7 | `equal_circles_without_a_horizontal_part_give_bishop` |
+| Fill with a vertical face, undrained, horizontal part of 9 m | 1.32574 by hand (closed forms, written out in the test) | 1.32574 (0.01 m slices) | 1e-5 | `undrained_soil_by_hand` |
+| Slope under standing water | the dry slope with its submerged weight | within 2e-4 (0.02 m slices) | 2e-4 | `under_water_the_soil_has_its_submerged_weight` |
+| Mirrored case | the same factor of safety | equal | 1e-7 | `a_mirrored_case_slides_the_other_way_with_the_same_factor` |
+| Uplift below a clay layer | the three equilibrium equations, with the pore pressure on the bars integrated by another routine | rest below 1e-4 | 1e-4 | `uplift_takes_the_strength_of_the_horizontal_part` |
+| Search with three free values, ten seeds | brute force, 25 x 25 x 25 | between 2 % below and 0.05 % above | that range | `the_optimiser_finds_the_brute_force_minimum` |
+| `examples/uplift.toml` | regression value | 1.064; Bishop on the same case 1.119 | 0.002 | `uplift_example_reproduces_its_regression_value` |
+
 ## Spencer
 
 Tests in `crates/core/tests/spencer.rs`; the case files are `validation/acads/3a.toml`, `3b.toml` and `validation/fredlund-krahn/case1.toml`.

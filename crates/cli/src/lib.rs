@@ -12,7 +12,7 @@ pub mod input;
 pub mod output;
 
 pub use coupled::CoupledCase;
-pub use input::{Answer, Case, Method, Outcome, SpencerOutcome, Task};
+pub use input::{Answer, Case, Method, Outcome, SpencerOutcome, Task, UpliftVanOutcome};
 
 use std::fmt;
 use std::path::PathBuf;

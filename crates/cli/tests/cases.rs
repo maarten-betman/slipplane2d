@@ -216,6 +216,7 @@ fn check_and_run_reject_the_same_files() {
     let dir = scratch("check");
     let mut cases = bad_cases();
     cases.extend(bad_spencer_cases());
+    cases.extend(bad_uplift_van_cases());
     cases.push((BASE.to_string(), ""));
     for (i, (text, _)) in cases.iter().enumerate() {
         let path = dir.join(format!("case{i}.toml"));
@@ -372,4 +373,145 @@ fn every_rule_of_a_spencer_case() {
     // Spencer on a circle is fine
     let circle = std::fs::read_to_string(repo("validation/fredlund-krahn/case1.toml")).unwrap();
     assert!(matches!(Case::from_toml(&circle).unwrap().task, Task::Circle(_)));
+}
+
+/// The uplift example: its factor of safety, and what it shows. Bishop's
+/// critical circle on the same case is some 5 % higher.
+#[test]
+fn uplift_example_reproduces_its_regression_value() {
+    let text = std::fs::read_to_string(repo("examples/uplift.toml")).unwrap();
+    let case = Case::from_toml(&text).unwrap();
+    assert_eq!(case.method, Method::UpliftVan);
+    let answer = case.solve().unwrap();
+    let Answer::UpliftVan(outcome) = &answer else { panic!("not an Uplift-Van result") };
+    let best = &outcome.best;
+    assert!((best.fs - 1.064).abs() < 2e-3, "F = {}", best.fs);
+    // the horizontal part follows the base of the clay, below the toe
+    assert!((best.plane.tangent + 5.0).abs() < 0.05, "tangent line at {}", best.plane.tangent);
+    assert!(best.plane.xr - best.plane.xl > 2.0 && best.plane.xl < 6.0 && best.plane.xr > 6.0, "{:?}", best.plane);
+    let search = outcome.search.as_ref().unwrap();
+    assert_eq!(search.trials.len(), 40 * 81);
+    // the passive centre goes as low as the search area lets it
+    assert_eq!(search.on_bound, [false, true, false, false, false]);
+    // an Uplift-Van case is not run as Bishop
+    assert!(case.run().is_err());
+
+    let start = text.find("[uplift_van_search]").unwrap();
+    let bishop = format!(
+        "{}[search]\nxc = {{ min = -10.0, max = 20.0, n = 31 }}\nyc = {{ min = 2.0, max = 30.0, n = 29 }}\n\
+         tangent = {{ min = -7.0, max = -1.0, n = 25 }}\n",
+        text[..start].replace("method = \"uplift_van\"", "method = \"bishop\"")
+    );
+    let circle = Case::from_toml(&bishop).unwrap().run().unwrap();
+    assert!(!circle.search.unwrap().on_edge());
+    assert!(circle.best.fs > 1.04 * best.fs && circle.best.fs < 1.07 * best.fs, "Bishop {} against {}", circle.best.fs, best.fs);
+}
+
+/// The uplift example with one slip plane instead of the search.
+fn one_uplift_plane() -> String {
+    let text = std::fs::read_to_string(repo("examples/uplift.toml")).unwrap();
+    let start = text.find("[uplift_van_search]").unwrap();
+    format!("{}[uplift_van]\nleft = [-8.0, 4.0]\nright = [14.0, 12.0]\ntangent = -5.0\n", &text[..start])
+}
+
+/// The files of an Uplift-Van run, for one slip plane and for a search.
+#[test]
+fn uplift_van_writes_its_files() {
+    let case = Case::from_toml(&one_uplift_plane()).unwrap();
+    let answer = case.solve().unwrap();
+    let Answer::UpliftVan(outcome) = &answer else { panic!("not an Uplift-Van result") };
+    let dir = scratch("uplift");
+    let written = output::write_answer(&dir, &case, &answer).unwrap();
+    let names: Vec<String> = written.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["result.csv", "slices.csv", "plane.csv", "polygons.csv", "surface.csv", "lines.csv"]);
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+
+    let result = read("result.csv");
+    let rows: Vec<Vec<&str>> = result.lines().map(|l| l.split(',').collect()).collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].len(), rows[1].len());
+    assert_eq!(&rows[0][..8], ["method", "factor_of_safety", "direction", "xl", "yl", "xr", "yr", "tangent"]);
+    assert_eq!(&rows[1][2..10], ["left", "-8", "4", "14", "12", "-5", "9", "17"]);
+    assert_eq!((rows[1][0], rows[1][1].parse::<f64>().unwrap()), ("uplift_van", outcome.best.fs));
+    let column = |name: &str| rows[1][rows[0].iter().position(|h| *h == name).unwrap()];
+    assert_eq!(column("force_left").parse::<f64>().unwrap(), outcome.best.force_left);
+    assert_eq!((column("slip_planes"), column("on_bound")), ("1", "false"));
+
+    let slices = read("slices.csv");
+    assert_eq!(slices.lines().count(), 1 + outcome.best.slices.len());
+    assert!(slices.lines().next().unwrap().ends_with("alpha_limited,no_tension,part"));
+    let count = |part: &str| slices.lines().filter(|l| l.ends_with(part)).count();
+    assert_eq!(count(",left"), outcome.best.n_left);
+    assert_eq!(count(",middle"), outcome.best.n_middle);
+    assert_eq!(count(",left") + count(",middle") + count(",right"), outcome.best.slices.len());
+    // 22 m of horizontal part at -5
+    let plane = read("plane.csv");
+    assert!(plane.contains("\n-8,-5\n") && plane.contains("\n14,-5\n"));
+    assert_eq!(plane.lines().count(), 2 + outcome.best.slices.len());
+
+    let summary = output::answer_summary(&case, &answer);
+    assert!(summary.contains("Uplift-Van, one slip plane"), "{summary}");
+    assert!(summary.contains("left circle       centre (-8.00, 4.00), radius 9.00"), "{summary}");
+    assert!(summary.contains("horizontal part   at -5.00, 22.00 m long"), "{summary}");
+
+    // a search adds the overview: every slip plane with its centres
+    let mut search = Case::load(&repo("examples/uplift.toml")).unwrap();
+    let Task::UpliftVanSearch(_, optimiser) = &mut search.task else { panic!("not a search") };
+    (optimiser.population, optimiser.generations) = (8, 2);
+    let answer = search.solve().unwrap();
+    let dir = scratch("uplift-search");
+    let written = output::write_answer(&dir, &search, &answer).unwrap();
+    assert_eq!(written.len(), 7);
+    let overview = std::fs::read_to_string(dir.join("overview.csv")).unwrap();
+    assert_eq!(overview.lines().next().unwrap(), "xl,yl,xr,yr,tangent,factor_of_safety,reason");
+    assert_eq!(overview.lines().count(), 1 + 24);
+    assert!(output::answer_summary(&search, &answer).contains("Uplift-Van, search: 24 slip planes"));
+}
+
+/// The rules of an Uplift-Van case, each with a part of its message.
+fn bad_uplift_van_cases() -> Vec<(String, &'static str)> {
+    let search = std::fs::read_to_string(repo("examples/uplift.toml")).unwrap();
+    let plane = one_uplift_plane();
+    let swap = |text: &str, from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replace(from, to)
+    };
+    let uplift = "method = \"uplift_van\"";
+    vec![
+        (swap(&search, uplift, "method = \"upliftvan\""), "parse: "),
+        (swap(&search, uplift, "method = \"bishop\""), "[uplift_van_search] needs method = \"uplift_van\""),
+        (swap(&plane, uplift, "method = \"spencer\""), "[uplift_van] needs method = \"uplift_van\""),
+        (swap(&plane, "left = [-8.0, 4.0]", "left = [-8.0]"), "parse: "),
+        (swap(&plane, "left = [-8.0, 4.0]", "left = [-8.0, -6.0]"), "must lie above the tangent line"),
+        (swap(&plane, "right = [14.0, 12.0]", "right = [-9.0, 12.0]"), "lies left of the left centre"),
+        (swap(&plane, "tangent = -5.0", "tangent = nan"), "not finite"),
+        (swap(&plane, "tangent = -5.0", "tangent = -5.0\nradius = 3.0"), "parse: "),
+        (format!("{plane}\n[circle]\nxc = 5.0\nyc = 10.0\nr = 12.0\n"), "give one of [circle]"),
+        (
+            format!("{}[circle]\nxc = 5.0\nyc = 10.0\nr = 12.0\n", &plane[..plane.find("[uplift_van]").unwrap()]),
+            "[circle] is for Bishop and Spencer",
+        ),
+        (swap(&search, "left = { x = [-30.0, 15.0], y = [3.0, 20.0] }", "left = { x = [15.0, -30.0], y = [3.0, 20.0] }"), "left centre, x: the maximum"),
+        (swap(&search, "left = { x = [-30.0, 15.0], y = [3.0, 20.0] }", "left = { x = [-30.0, 15.0] }"), "parse: "),
+        (swap(&search, "tangent = [-7.0, -2.0]", "tangent = [-7.0, inf]"), "tangent line: the bounds must be finite"),
+        (swap(&search, "tangent = [-7.0, -2.0]", "tangent = [-7.0, -2.0, 5]"), "parse: "),
+        (swap(&search, "tangent = [-7.0, -2.0]", "tangent = [30.0, 40.0]"), "above the tangent line"),
+        (swap(&search, "right = { x = [-5.0, 26.0]", "right = { x = [-45.0, -35.0]"), "lies left of that of the left centre"),
+        (swap(&search, "population = 40", "population = 3"), "population must be at least 4"),
+        (swap(&search, "generations = 80", "generations = 0"), "generations must be at least 1"),
+        (swap(&search, "seed = 1", "seed = 1.5"), "parse: "),
+    ]
+}
+
+#[test]
+fn every_rule_of_an_uplift_van_case() {
+    for (text, part) in bad_uplift_van_cases() {
+        let msg = message(&text);
+        assert!(msg.contains(part), "expected '{part}' in: {msg}");
+    }
+    // a fixed value is one number
+    let text = std::fs::read_to_string(repo("examples/uplift.toml")).unwrap();
+    let fixed = Case::from_toml(&text.replace("tangent = [-7.0, -2.0]", "tangent = -5.0")).unwrap();
+    let Task::UpliftVanSearch(area, _) = fixed.task else { panic!("not a search") };
+    assert_eq!((area.tangent.min, area.tangent.max), (-5.0, -5.0));
 }

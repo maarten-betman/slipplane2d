@@ -6,7 +6,9 @@
 The cross-section with its soils, the water lines, the slip circle with
 its slices and, for a search, the centres that were tried, coloured by
 their factor of safety. For Spencer: the slip plane, the thrust line and,
-for a search, the slip planes that were tried. Needs matplotlib.
+for a search, the slip planes that were tried. For Uplift-Van: the slip
+plane with its two centres and bars and, for a search, the centres that
+were tried. Needs matplotlib.
 """
 
 import csv
@@ -103,6 +105,31 @@ def draw(fig, ax, out_dir, title=None):
                 ax.plot(*zip(*inside), color="#202020", linewidth=1.0, linestyle="--", label=label)
                 inside, label = [], None
         method = "Spencer"
+    elif result["method"] == "uplift_van":
+        xl, yl, xr, yr, tangent = (float(result[k]) for k in ("xl", "yl", "xr", "yr", "tangent"))
+        # centres of a search, coloured by factor of safety: the left
+        # centres as dots, the right centres as triangles
+        overview = out / "overview.csv"
+        if overview.exists():
+            tried = [r for r in rows(overview) if r["factor_of_safety"]]
+            tried.sort(key=lambda r: -float(r["factor_of_safety"]))
+            if tried:
+                values = [float(r["factor_of_safety"]) for r in tried]
+                kw = dict(c=values, s=7, cmap="viridis_r", vmin=fs, vmax=max(min(values[0], 2.0 * fs), fs * 1.0001), zorder=3)
+                ax.scatter([float(r["xl"]) for r in tried], [float(r["yl"]) for r in tried], marker="o", **kw)
+                points = ax.scatter([float(r["xr"]) for r in tried], [float(r["yr"]) for r in tried], marker="^", **kw)
+                fig.colorbar(points, ax=ax, shrink=0.6, pad=0.02, label="factor of safety per centre (dots left, triangles right)")
+        for s in slices:
+            x = float(s["x_left"])
+            ax.plot([x, x], [float(s["base_left"]), interp(surface, x)], color="#b03030", linewidth=0.4)
+        plane = [(float(r["x"]), float(r["y"])) for r in rows(out / "plane.csv")]
+        ax.plot(*zip(*plane), color="#b03030", linewidth=1.8, label=f"slip plane, F = {fs:.2f}")
+        # the two bars, and the radii to the ends of the slip plane
+        for xc, yc, end in ((xl, yl, plane[0]), (xr, yr, plane[-1])):
+            ax.plot([xc, xc], [tangent, interp(surface, xc)], color="#202020", linewidth=1.2)
+            ax.plot([xc], [yc], marker="+", color="#b03030", markersize=10, zorder=4)
+            ax.plot([end[0], xc, xc], [end[1], yc, tangent], color="#b03030", linewidth=0.5, linestyle=":")
+        method = "Uplift-Van"
     else:
         xc, yc, r = (float(result[k]) for k in ("xc", "yc", "r"))
         # centres of a search, coloured by factor of safety

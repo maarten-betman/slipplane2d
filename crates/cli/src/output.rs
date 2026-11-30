@@ -12,9 +12,14 @@
 //! own columns, `plane.csv` holds the points of the slip plane,
 //! `thrust.csv` the thrust line, and `overview.csv` every slip plane of a
 //! search with its points.
+//!
+//! An Uplift-Van run: `result.csv` with the two centres, the tangent line
+//! and the forces on the two bars, `slices.csv` as for Bishop with the
+//! part of the slip plane a slice lies on, `plane.csv`, and `overview.csv`
+//! with every slip plane of a search (centres, tangent line).
 
-use crate::{Answer, Case, CliError, Outcome, SpencerOutcome};
-use slipplane2d::{Direction, Model, SlipPlane};
+use crate::{Answer, Case, CliError, Outcome, SpencerOutcome, UpliftVanOutcome};
+use slipplane2d::{Direction, Model, SliceResult, SlipPlane};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -128,13 +133,20 @@ pub fn result_csv(outcome: &Outcome) -> String {
 }
 
 pub fn slices_csv(case: &Case, outcome: &Outcome) -> String {
+    slice_table(case, &outcome.best.slices, None)
+}
+
+/// The slice table of Bishop; with `parts` (the number of slices on the
+/// left circle and on the horizontal part) a column `part` is added.
+fn slice_table(case: &Case, slices: &[SliceResult], parts: Option<(usize, usize)>) -> String {
     let mut s = String::from(
         "slice,x_left,x_right,base_left,base_right,top_mid,width,alpha_deg,weight,sigma_v,u,sigma_v_eff,sigma_n_eff,tau,\
-         soil,model,c,tan_phi,sigma_y,alpha_limited,no_tension\n",
+         soil,model,c,tan_phi,sigma_y,alpha_limited,no_tension",
     );
-    for (i, r) in outcome.best.slices.iter().enumerate() {
+    s.push_str(if parts.is_some() { ",part\n" } else { "\n" });
+    for (i, r) in slices.iter().enumerate() {
         let (sl, st) = (&r.slice, &r.strength);
-        let _ = writeln!(
+        let _ = write!(
             s,
             "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             i,
@@ -159,6 +171,12 @@ pub fn slices_csv(case: &Case, outcome: &Outcome) -> String {
             r.alpha_limited,
             r.no_tension
         );
+        s.push_str(match parts {
+            None => "\n",
+            Some((left, _)) if i < left => ",left\n",
+            Some((left, middle)) if i < left + middle => ",middle\n",
+            Some(_) => ",right\n",
+        });
     }
     s
 }
@@ -225,7 +243,7 @@ fn write_files(dir: &Path, files: Vec<(&str, String)>) -> Result<Vec<PathBuf>, C
 fn plane_points(outcome: &SpencerOutcome) -> Vec<(f64, f64)> {
     match &outcome.best.plane {
         SlipPlane::Polyline(line) => line.points().iter().map(|p| (p.x, p.y)).collect(),
-        SlipPlane::Circle(_) => {
+        SlipPlane::Circle(_) | SlipPlane::Dual(_) => {
             let slices = &outcome.best.slices;
             let mut points: Vec<(f64, f64)> = slices.iter().map(|r| (r.slice.x_left, r.slice.base_left)).collect();
             points.extend(slices.last().map(|r| (r.slice.x_right, r.slice.base_right)));
@@ -297,8 +315,8 @@ pub fn spencer_result_csv(outcome: &SpencerOutcome) -> String {
     let b = &outcome.best;
     let tension = b.slices.iter().filter(|r| r.no_tension).count();
     let mut s = String::from(
-        "method,factor_of_safety,direction,theta_deg,slices,slices_no_tension,force_residual,moment_residual,slip_planes,         slip_planes_without_result,on_bound
-",
+        "method,factor_of_safety,direction,theta_deg,slices,slices_no_tension,force_residual,moment_residual,slip_planes,\
+         slip_planes_without_result,on_bound\n",
     );
     let _ = write!(
         s,
@@ -316,8 +334,7 @@ pub fn spencer_result_csv(outcome: &SpencerOutcome) -> String {
             let rejected = search.trials.iter().filter(|t| t.outcome.is_err()).count();
             let _ = writeln!(s, ",{},{},{}", search.trials.len(), rejected, search.on_edge());
         }
-        None => s.push_str(",1,0,false
-"),
+        None => s.push_str(",1,0,false\n"),
     }
     s
 }
@@ -402,11 +419,145 @@ pub fn write_spencer(dir: &Path, case: &Case, outcome: &SpencerOutcome) -> Resul
     write_files(dir, files)
 }
 
+/// What `run` prints for an Uplift-Van case.
+pub fn uplift_van_summary(outcome: &UpliftVanOutcome) -> String {
+    let best = &outcome.best;
+    let mut s = String::new();
+    match &outcome.search {
+        Some(search) => {
+            let rejected = search.trials.iter().filter(|t| t.outcome.is_err()).count();
+            let _ = writeln!(s, "Uplift-Van, search: {} slip planes, {} without a result", search.trials.len(), rejected);
+        }
+        None => {
+            let _ = writeln!(s, "Uplift-Van, one slip plane");
+        }
+    }
+    let _ = writeln!(s, "factor of safety  {:.3}   (slides to the {})", best.fs, direction(best.direction));
+    let (p, left, right) = (best.plane, best.plane.left(), best.plane.right());
+    let _ = writeln!(s, "left circle       centre ({:.2}, {:.2}), radius {:.2}", left.xc, left.yc, left.r);
+    let _ = writeln!(s, "right circle      centre ({:.2}, {:.2}), radius {:.2}", right.xc, right.yc, right.r);
+    let _ = writeln!(s, "horizontal part   at {:.2}, {:.2} m long", p.tangent, p.xr - p.xl);
+    let (first, last) = (&best.slices[0].slice, &best.slices[best.slices.len() - 1].slice);
+    let _ = writeln!(s, "body              x = {:.2} to {:.2}, {} slices", first.x_left, last.x_right, best.slices.len());
+    let _ = writeln!(
+        s,
+        "forces on the bars  left {:.1} kN/m at {:.2} m above the tangent line, right {:.1} kN/m at {:.2} m",
+        best.force_left, best.arm_left, best.force_right, best.arm_right
+    );
+    let limited = best.slices.iter().filter(|r| r.alpha_limited).count();
+    let tension = best.slices.iter().filter(|r| r.no_tension).count();
+    if limited > 0 {
+        let _ = writeln!(s, "note: the base angle was limited in {limited} slices");
+    }
+    if tension > 0 {
+        let _ = writeln!(s, "note: tension was cut off in {tension} slices (shear strength is the cohesion alone there)");
+    }
+    if best.tension {
+        let _ = writeln!(s, "note: a force on a bar is a pull; the active force was left at a third of the height of its bar");
+    }
+    if best.arm_limited {
+        let _ = writeln!(s, "note: the moments on the middle part put the active force outside its bar; it was put at the end of the bar");
+    }
+    if let Some(search) = &outcome.search {
+        let names = ["left centre x", "left centre y", "right centre x", "right centre y", "tangent line"];
+        let ends: Vec<&str> = search.on_bound.iter().zip(names).filter(|b| *b.0).map(|b| b.1).collect();
+        if !ends.is_empty() {
+            let _ = writeln!(
+                s,
+                "warning: the slip plane lies on the bound of the search area ({}); a lower factor of safety may exist outside it",
+                ends.join(", ")
+            );
+        }
+    }
+    s
+}
+
+pub fn uplift_van_result_csv(outcome: &UpliftVanOutcome) -> String {
+    let b = &outcome.best;
+    let limited = b.slices.iter().filter(|r| r.alpha_limited).count();
+    let tension = b.slices.iter().filter(|r| r.no_tension).count();
+    let mut s = String::from(
+        "method,factor_of_safety,direction,xl,yl,xr,yr,tangent,r_left,r_right,force_left,force_right,water_left,water_right,\
+         arm_left,arm_right,arm_limited,bar_in_tension,slices,slices_left,slices_middle,slices_alpha_limited,slices_no_tension,\
+         slip_planes,slip_planes_without_result,on_bound\n",
+    );
+    let p = b.plane;
+    let _ = write!(
+        s,
+        "uplift_van,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+        b.fs,
+        direction(b.direction),
+        p.xl,
+        p.yl,
+        p.xr,
+        p.yr,
+        p.tangent,
+        p.left().r,
+        p.right().r,
+        b.force_left,
+        b.force_right,
+        b.water_left,
+        b.water_right,
+        b.arm_left,
+        b.arm_right,
+        b.arm_limited,
+        b.tension,
+        b.slices.len(),
+        b.n_left,
+        b.n_middle,
+        limited,
+        tension
+    );
+    match &outcome.search {
+        Some(search) => {
+            let rejected = search.trials.iter().filter(|t| t.outcome.is_err()).count();
+            let _ = writeln!(s, ",{},{},{}", search.trials.len(), rejected, search.on_edge());
+        }
+        None => s.push_str(",1,0,false\n"),
+    }
+    s
+}
+
+/// Every slip plane of an Uplift-Van search, with its factor of safety
+/// or the reason it has none.
+pub fn uplift_van_overview_csv(outcome: &UpliftVanOutcome) -> Option<String> {
+    let search = outcome.search.as_ref()?;
+    let mut s = String::from("xl,yl,xr,yr,tangent,factor_of_safety,reason\n");
+    for t in &search.trials {
+        let p = t.plane;
+        let _ = match t.outcome {
+            Ok(fs) => writeln!(s, "{},{},{},{},{},{},", p.xl, p.yl, p.xr, p.yr, p.tangent, fs),
+            Err(why) => writeln!(s, "{},{},{},{},{},,{}", p.xl, p.yl, p.xr, p.yr, p.tangent, why),
+        };
+    }
+    Some(s)
+}
+
+/// Write the files of an Uplift-Van run into `dir`; returns their paths.
+pub fn write_uplift_van(dir: &Path, case: &Case, outcome: &UpliftVanOutcome) -> Result<Vec<PathBuf>, CliError> {
+    let best = &outcome.best;
+    let mut plane: Vec<(f64, f64)> = best.slices.iter().map(|r| (r.slice.x_left, r.slice.base_left)).collect();
+    plane.extend(best.slices.last().map(|r| (r.slice.x_right, r.slice.base_right)));
+    let mut files = vec![
+        ("result.csv", uplift_van_result_csv(outcome)),
+        ("slices.csv", slice_table(case, &best.slices, Some((best.n_left, best.n_middle)))),
+        ("plane.csv", points_csv(&plane)),
+        ("polygons.csv", polygons_csv(case)),
+        ("surface.csv", surface_csv(case)),
+        ("lines.csv", lines_csv(case)),
+    ];
+    if let Some(overview) = uplift_van_overview_csv(outcome) {
+        files.push(("overview.csv", overview));
+    }
+    write_files(dir, files)
+}
+
 /// The summary of a result, by its method.
 pub fn answer_summary(case: &Case, answer: &Answer) -> String {
     match answer {
         Answer::Bishop(outcome) => summary(outcome),
         Answer::Spencer(outcome) => spencer_summary(case, outcome),
+        Answer::UpliftVan(outcome) => uplift_van_summary(outcome),
     }
 }
 
@@ -415,6 +566,7 @@ pub fn write_answer(dir: &Path, case: &Case, answer: &Answer) -> Result<Vec<Path
     match answer {
         Answer::Bishop(outcome) => write_all(dir, case, outcome),
         Answer::Spencer(outcome) => write_spencer(dir, case, outcome),
+        Answer::UpliftVan(outcome) => write_uplift_van(dir, case, outcome),
     }
 }
 

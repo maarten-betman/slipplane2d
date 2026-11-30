@@ -18,6 +18,9 @@ pub enum Reject {
     /// with an end above or below it, or a circle so deep that its lower
     /// half ends inside the soil.
     EndsNotOnSurface,
+    /// The body above a slip plane of two circles does not reach over
+    /// both centres: it has no part on one of the circles.
+    NotBothCircles,
     /// The highest slice is lower than the minimum depth asked for.
     TooShallow,
     /// The slip plane is shorter than the minimum length asked for.
@@ -37,6 +40,7 @@ impl fmt::Display for Reject {
             Reject::LeavesModel => "it leaves the model through a side or the base",
             Reject::CutsSurface => "it crosses the surface more than twice",
             Reject::EndsNotOnSurface => "it does not start and end on the surface",
+            Reject::NotBothCircles => "the sliding body does not reach over both circle centres",
             Reject::TooShallow => "it is shallower than the minimum depth",
             Reject::TooShort => "it is shorter than the minimum length",
             Reject::WrongDirection => "the body slides the other way than asked for",
