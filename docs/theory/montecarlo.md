@@ -4,18 +4,23 @@ A Monte Carlo run computes the factor of safety many times, each time with stren
 
 ## What varies
 
-A soil with a `variation` has a coefficient of variation (standard deviation over mean) for one or more of its parameters. The value in the case is the mean.
+A soil with a `variation` has a coefficient of variation \( V \) (standard deviation over mean) for one or more of its parameters. The value in the case is the mean.
 
 | Parameter | Distribution |
 | --- | --- |
-| `c`, `phi`, `s`, `m`, `su` | lognormal: the value times `exp(sigma z - sigma^2 / 2)`, with `sigma^2 = ln(1 + cov^2)` and `z` standard normal |
-| `pop` | normal: the value times `1 + cov z`, cut off at zero |
+| `c`, `phi`, `s`, `m`, `su` | lognormal: the value times \( \exp(\sigma z - \sigma^2 / 2) \), with \( \sigma^2 = \ln(1 + V^2) \) and \( z \) standard normal |
+| `pop` | normal: the value times \( 1 + V z \), cut off at zero |
 
 `su` is the strength of the `su` model, with its increase with depth, and the values of an Su table. `phi` stays below 89 degrees, the dilatancy angle at or below `phi`, and `m` at or below 1; the result counts the realisations in which a parameter was held.
 
 A soil has the same parameters everywhere in one realisation, and in every stage. Unit weights, water and geometry do not vary. Parameters of different soils, and different parameters of one soil, are independent.
 
 The POP varies where it is given: in state points of kind `pop`. A state point holds for its polygon, so its POP gets the factor of the soil of that polygon. In a case with stages the POP of the first stage varies and the later stages inherit it through the yield stress.
+
+
+![Distribution of the factor of safety of the example](../assets/figures/montecarlo_hist.png)
+
+The figure shows the 2000 realisations of the example, in which the strength ratio (coefficient of variation 0.15) and the POP (0.3) of the peat and the clay vary.
 
 ## Which slip plane
 
@@ -46,13 +51,18 @@ The settlement realisations are those `isotache1d` itself makes for the same see
 
 Every realisation runs the settlement model once: about a second for the example, which makes 200 realisations take about 80 s on four cores.
 
+
+![P5 to P95 of the factor of safety against time, joint Monte Carlo of the coupled example](../assets/figures/coupled_mc.png)
+
+The band is widest just after a lift, when the strength rests on the yield stress and the pore pressure of the settlement run.
+
 ## Checks
 
 | Check | Reference | Result |
 | --- | --- | --- |
 | The numbers and the lognormal factor | mean 0 and standard deviation 1; mean 1 and the coefficient of variation asked for | within 1 % on 200 000 and 400 000 numbers |
 | A variation of zero | the soils of the case | equal, bit for bit |
-| `phi` = 0, `su` with a coefficient of variation of 0.25, 20 000 realisations | lognormal in closed form: every realisation is the mean run times its factor; median `F / sqrt(1 + cov^2)`, the 5 % and 95 % quantiles, and the share below 1 from the normal distribution | every realisation to 1e-9; median within 1 %, quantiles within 2 %, share within 0.012 |
+| `phi` = 0, `su` with a coefficient of variation of 0.25, 20 000 realisations | lognormal in closed form: every realisation is the mean run times its factor; median \( F / \sqrt{1 + V^2} \), the 5 % and 95 % quantiles, and the share below 1 from the normal distribution | every realisation to 1e-9; median within 1 %, quantiles within 2 %, share within 0.012 |
 | A variation on a parameter the soil does not have | the case itself | every realisation equal |
 | A small variation | the case itself | median within 0.5 % |
 | A search per realisation | the fixed slip plane | never above it |

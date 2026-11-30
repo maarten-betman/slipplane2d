@@ -180,9 +180,9 @@ Missing for the coupling: the soil of a cell, its initial pore pressure, its tot
 | C7 | Water table and submergence are those of the settlement run. Fill that settled below the water table gets its saturated weight and buoyancy, as in isotache1d with `submergence` on. |
 | C8 | Under a wide uniform load the total vertical stress of the stability model at the base of the soft layers equals that of isotache1d within a stated tolerance. This is a test, and a check that every coupled run reports. |
 
-```math
+\[
 \gamma_{sat}' = \frac{\gamma_{sat} - \varepsilon_{lin}\,\gamma_w}{1 - \varepsilon_{lin}}, \qquad \varepsilon_{lin} = 1 - e^{-\varepsilon_{nat}}
-```
+\]
 
 ### 4.3 Pore pressure
 
@@ -196,9 +196,9 @@ Missing for the coupling: the soil of a cell, its initial pore pressure, its tot
 
 isotache1d has no preconsolidation stress as a state: the creep strain is its only memory. The yield stress that belongs to a state is the effective stress at which the creep rate equals the reference rate `c / tau0`. From the creep law `rate = (c/tau0) * (sigma'/sigma_p0)^((b-a)/c) * exp(-eps_vp/c)`:
 
-```math
+\[
 \sigma'_y = \sigma'_{p0}\,\exp\!\left(\frac{\varepsilon_{vp}}{b - a}\right)
-```
+\]
 
 This yield stress grows with consolidation and also with time at constant stress, so strength gain by ageing comes out without an extra rule.
 

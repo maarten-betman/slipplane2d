@@ -57,7 +57,7 @@ python3 scripts/plot.py out/6_traffic stages.png
 
 ![Example: the last of six stages, traffic on the embankment](docs/assets/figures/stages.png)
 
-From Python (built from source, see [`docs/guide/python.md`](docs/guide/python.md));
+From Python (built from source, see [`docs/guide/python-api.md`](docs/guide/python-api.md));
 [`examples/stability.ipynb`](examples/stability.ipynb) is a notebook tour:
 
 ```python
@@ -90,9 +90,14 @@ interface.
   of the coupling with isotache1d, and the validation plan
 - [`PLAN.md`](PLAN.md): work packages and open decisions
 - [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
-- [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file, the commands and the output files
+- [`docs/getting-started/`](docs/getting-started/installation.md): installation and a first run with the command line and with Python
+- [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file
+- [`docs/guide/cli.md`](docs/guide/cli.md): the commands and the output files
+- [`docs/guide/monte-carlo.md`](docs/guide/monte-carlo.md): Monte Carlo runs
+- [`docs/examples/index.md`](docs/examples/index.md): the examples with their figures
+- [`docs/theory/index.md`](docs/theory/index.md): overview of the theory
 - [`docs/guide/coupled.md`](docs/guide/coupled.md): the coupled run, its coupling file and its output files
-- [`docs/guide/python.md`](docs/guide/python.md): the Python package
+- [`docs/guide/python-api.md`](docs/guide/python-api.md): the Python package
 - [`docs/theory/coupling.md`](docs/theory/coupling.md): what a coupled stage is made of
 - [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water

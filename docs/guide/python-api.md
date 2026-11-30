@@ -1,4 +1,4 @@
-# Python
+# Python API
 
 The package `slipplane-stability` (module `slipplane_stability`) runs the same cases as the command line program and returns the results as NumPy arrays. The calculation is the Rust code; it releases the GIL.
 

@@ -10,45 +10,50 @@ The two circles touch the same horizontal line, the tangent line. From left to r
 
 The body is cut in three by a vertical through each centre. These two verticals are the bars. The part that drives the slide is the active part, the other the passive part: for a slide to the left the right circle is active.
 
+
+![The slip plane of Uplift-Van on the uplift example, with its parts, the two bars and the forces on them](../assets/figures/uplift_scheme.png)
+
 ## Equilibrium
 
 Each circular part is in moment equilibrium about its own centre, as in [Bishop](bishop.md), with one force more: the horizontal force on its bar. The middle part is in horizontal equilibrium. With
 
 | Symbol | Meaning |
 | --- | --- |
-| `M` | moment of the weight and the free water of a circular part about its centre, positive when it turns the part to the left |
-| `S` | `sum(tau l)` over the slices of a part |
-| `I` | effective force on a bar, positive in compression |
-| `P` | force of the pore water on a bar |
-| `d`, `a` | distance from the centre down to `I`, and to `P` |
-| `H` | horizontal force of the free water on the middle part, towards +x |
-| `s` | +1 for sliding to the left, -1 to the right |
+| \( M \) | moment of the weight and the free water of a circular part about its centre, positive when it turns the part to the left |
+| \( S \) | \( \sum \tau\, l \) over the slices of a part |
+| \( I \) | effective force on a bar, positive in compression |
+| \( P \) | force of the pore water on a bar |
+| \( d \), \( a \) | distance from the centre down to \( I \), and to \( P \) |
+| \( H \) | horizontal force of the free water on the middle part, towards +x |
+| \( s \) | +1 for sliding to the left, -1 to the right |
 
 the three equations are
 
-```
-right part:   M_r - s R_r S_r / F - I_r d_r - P_r a_r = 0
-left part:    M_l - s R_l S_l / F + I_l d_l + P_l a_l = 0
-middle part:  I_l + P_l + s S_m / F + H - I_r - P_r   = 0
-```
+\[
+\begin{aligned}
+\text{right part:} \quad & M_r - s\,\frac{R_r S_r}{F} - I_r d_r - P_r a_r = 0 \\
+\text{left part:} \quad & M_l - s\,\frac{R_l S_l}{F} + I_l d_l + P_l a_l = 0 \\
+\text{middle part:} \quad & I_l + P_l + s\,\frac{S_m}{F} + H - I_r - P_r = 0
+\end{aligned}
+\]
 
-Taking `I_l` and `I_r` out gives the factor of safety:
+Taking \( I_l \) and \( I_r \) out gives the factor of safety:
 
-```
-F = (R_l S_l / d_l + S_m + R_r S_r / d_r) / |D|
-D = (M_r - P_r a_r) / d_r + (M_l + P_l a_l) / d_l + P_r - P_l - H
-```
+\[
+F = \frac{R_l S_l / d_l + S_m + R_r S_r / d_r}{|D|}, \qquad
+D = \frac{M_r - P_r a_r}{d_r} + \frac{M_l + P_l a_l}{d_l} + P_r - P_l - H
+\]
 
-The sign of `D` is the direction of sliding. `tau` in the circular parts is that of Bishop, with its limit on the base angle and its tension cut-off. On the horizontal part `tau = c + sigma_v' tan(phi)`, or `su`. `F` is on both sides and is found by iteration from 1, until two values differ less than 1e-8.
+The sign of \( D \) is the direction of sliding. \( \tau \) in the circular parts is that of Bishop, with its limit on the base angle and its tension cut-off. On the horizontal part \( \tau = c + \sigma'_v \tan\varphi \), or \( s_u \). \( F \) is on both sides and is found by iteration from 1, until two values differ less than 1e-8.
 
 The pore water force on a bar is the pore pressure integrated from the tangent line to the surface, as for the sides of a slice in [Spencer](spencer.md).
 
 ## Where the bar forces act
 
 - The force on the passive bar acts at a third of the height of the bar above the tangent line.
-- The force on the active bar acts where the moments on the middle part about the tangent line ask for it: `I_act arm_act = I_pas arm_pas` plus the moments of the pore water on the two bars and of the free water on the middle part. The weight of the middle part and the reaction below it are taken to cancel.
+- The force on the active bar acts where the moments on the middle part about the tangent line ask for it: \( I_{act}\, h_{act} = I_{pas}\, h_{pas} \), with \( h \) the height of a bar force above the tangent line, plus the moments of the pore water on the two bars and of the free water on the middle part. The weight of the middle part and the reaction below it are taken to cancel.
 
-`arm_act` depends on `F` and `F` on `arm_act`; they are iterated together, the arm to 1e-8 m. Two cases are flagged in the result:
+\( h_{act} \) depends on \( F \) and \( F \) on \( h_{act} \); they are iterated together, the arm to 1e-8 m. Two cases are flagged in the result:
 
 - **`tension`**: one of the bar forces is a pull. The active force stays at a third of its bar, as in D-Stability.
 - **`arm_limited`**: the moments put the active force below the tangent line or above the surface. It is put at that end of the bar. D-Stability does not describe a limit.
@@ -87,15 +92,15 @@ The search area is a rectangle for each centre and a band for the tangent line: 
 | Check | Reference | Result |
 | --- | --- | --- |
 | Two equal circles on one centre | Bishop on that circle, drained, undrained, with and without water | equal to 1e-7 |
-| Fill with a vertical face, undrained soil, 9 m of horizontal part | by hand: closed forms for the moments and the arcs, the arm by bisection: `F` = 1.32574, bar forces 308.5 and 390.0 kN/m, arm 1.3185 m | 1.32574 with 0.01 m slices; forces and arm to 1e-4 |
+| Fill with a vertical face, undrained soil, 9 m of horizontal part | by hand: closed forms for the moments and the arcs, the arm by bisection: \( F \) = 1.32574, bar forces 308.5 and 390.0 kN/m, arm 1.3185 m | 1.32574 with 0.01 m slices; forces and arm to 1e-4 |
 | Slope under standing water | the same slope, dry, with its submerged weight | within 2e-4 with 0.02 m slices |
-| Mirrored case | the same `F`, forces and arms on the other side | to 1e-7 |
+| Mirrored case | the same \( F \), forces and arms on the other side | to 1e-7 |
 | Clay lifted by the head in the sand | no strength on the horizontal part in the polder; the three equations above hold with the forces of the result and the pore pressure integrated by another routine | rest below 1e-4 |
 | Search with three free values | brute force on 25 x 25 x 25 slip planes, ten seeds | between 2 % below and 0.05 % above it |
 
-The hand calculation, for the slip plane with centres (-6, 3) and (3, 8) and the tangent line at -5, in soil of 16 kN/m3 with `su` = 12 kPa: `M_r` = 6480 and `M_l` = -1266.7 kNm/m, `S_l` = 113.89, `S_m` = 108 and `S_r` = 196.25 kN/m.
+The hand calculation, for the slip plane with centres (-6, 3) and (3, 8) and the tangent line at -5, in soil of 16 kN/m3 with \( s_u \) = 12 kPa: \( M_r \) = 6480 and \( M_l \) = -1266.7 kNm/m, \( S_l \) = 113.89, \( S_m \) = 108 and \( S_r \) = 196.25 kN/m.
 
-No published benchmark for Uplift-Van was found that can be run without D-Stability; the comparison with D-Stability is work package 12.
+No published benchmark for Uplift-Van was found that can be run without D-Stability; the comparison with D-Stability waits for runs of our own cases, see [D-Stability](../validation/dstability.md).
 
 ## References
 

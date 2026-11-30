@@ -4,6 +4,11 @@ A coupled run takes the state of an [isotache1d](https://github.com/maarten-betm
 
 The coupling goes one way. The settlement run does not know about the stability calculation.
 
+
+![Factor of safety against time of the coupled example and its lowest stage](../assets/figures/coupled.png)
+
+The figure shows the coupled example: an embankment in three lifts, with the factor of safety lowest when a lift is complete.
+
 ## What passes from one model to the other
 
 isotache1d solves a row of verticals. Per vertical and time it gives, for every cell: the original depth and the depth now, the strain, the initial pore pressure, the excess pore pressure, the effective vertical stress and the yield stress. Per vertical it also gives the load on the surface. From this a stage of the stability model is built:
@@ -11,7 +16,7 @@ isotache1d solves a row of verticals. Per vertical and time it gives, for every 
 | Part of the stage | Comes from |
 | --- | --- |
 | Layer boundaries | The cells: every boundary has moved down with its material point |
-| Fill | The load: height `q / gamma_unsat` on the settled surface |
+| Fill | The load: height \( q / \gamma_{unsat} \) on the settled surface |
 | Unit weights | The compression of each piece of a layer |
 | Water table | The water table of the settlement case, unchanged |
 | Pore pressure in the soft layers | The cells: static pressure at the elevation now, plus the excess pore pressure |
@@ -25,20 +30,20 @@ A load that starts or ends with a value, such as a uniform strip, has a vertical
 
 ## Settled geometry
 
-The base of a vertical does not move. The thickness of a cell is its original thickness times `exp(-eps)` with natural strain, or `(1 - eps)` with linear strain. Adding the cells from the base up gives the elevation of every layer boundary and of the surface.
+The base of a vertical does not move. The thickness of a cell is its original thickness times \( \exp(-\varepsilon) \) with natural strain, or \( (1 - \varepsilon) \) with linear strain, \( \varepsilon \) being the strain of the cell. Adding the cells from the base up gives the elevation of every layer boundary and of the surface.
 
 The fill stands on the settled surface. Its height is the load divided by the unsaturated unit weight of the fill, which is the height isotache1d itself assumes when fill settles below the water table. All loads are drawn as the one fill of the coupling file. A load of the settlement case that is fill (`fill = { ... }`) must have the unit weights of that fill; a load without `fill` is drawn as if it were.
 
 ## Unit weights
 
-When soil is compressed the solids stay and the water leaves. A piece of a layer whose area in the cross-section went from `A0` to `A` has the compression ratio `r = A0 / A` and the unit weights
+When soil is compressed the solids stay and the water leaves. A piece of a layer whose area in the cross-section went from \( A_0 \) to \( A \) has the compression ratio \( r = A_0 / A \) and the unit weights
 
-```
-gamma_unsat' = gamma_unsat * r
-gamma_sat'   = gamma_sat * r - gamma_w * (r - 1)
-```
+\[
+\gamma_{unsat}^{*} = r\,\gamma_{unsat}, \qquad
+\gamma_{sat}^{*} = r\,\gamma_{sat} - (r - 1)\,\gamma_w
+\]
 
-The first keeps the weight of the piece. The second takes off the weight of the water that left: the weight of the piece is `gamma_sat * A0 - gamma_w * (A0 - A)`.
+The first keeps the weight of the piece. The second takes off the weight of the water that left: the weight of the piece is \( \gamma_{sat} A_0 - \gamma_w (A_0 - A) \).
 
 The top of a soft layer is compressed more than its base, and the soil under the crest more than the soil next to the toe. Each layer is therefore cut into bands of at most `max_band` (1 m) of original thickness, and each band into pieces between verticals. Neighbouring pieces whose ratios differ less than `merge` (0.005) are drawn as one polygon, with the ratio of their areas together. The output names a piece `peat [0.1.2]`: layer 0 of the settlement case, band 1, piece 2.
 
@@ -46,11 +51,11 @@ The top of a soft layer is compressed more than its base, and the soil under the
 
 In the soils of the settlement case the pore pressure is a field on the settled verticals. At a cell it is
 
-```
-u = gamma_w * max(0, level - y) + (u_hydro - u_hydrostatic) + u_excess
-```
+\[
+u = \gamma_w \max(0,\ y_w - y) + (u_{hydro} - u_{hydrostatic}) + u_{excess}
+\]
 
-with `y` the elevation of the cell now and `level` the water table. The middle term is zero unless the settlement case has a piezometric level per layer that differs from the water table. A cell that has moved down has more water above it than before; isotache1d works in the frame of the material and does not need that term, the stability model works in space and does.
+with \( y \) the elevation of the cell now and \( y_w \) the water table. The middle term is zero unless the settlement case has a piezometric level per layer that differs from the water table. A cell that has moved down has more water above it than before; isotache1d works in the frame of the material and does not need that term, the stability model works in space and does.
 
 The field has a value at the top of each vertical (no excess pore pressure) and at its base (no excess with a drained bottom, that of the lowest cell with an impervious one). Above the top and below the base of a vertical the end value holds, because between two verticals the soil reaches higher than the lower of the two.
 
@@ -73,24 +78,24 @@ Every stage reports the largest difference in total vertical stress between the 
 
 For a soil with SHANSEP in the coupling file the strength in a coupled stage is
 
-```
-su = S * s'^(1 - m) * s'y^m
-```
+\[
+s_u = S\,\sigma'^{\,1-m}\,\sigma_y'^{\,m}
+\]
 
-There are two choices for the effective vertical stress `s'`:
+There are two choices for the effective vertical stress \( \sigma' \):
 
-| `su_stress` | `s'` | `s'y` |
+| `su_stress` | \( \sigma' \) | \( \sigma'_y \) |
 | --- | --- | --- |
 | `"settlement"` (default) | of the cell of the settlement run | of the cell |
 | `"slices"` | weight of the slice minus pore pressure, as in a plain case | of the cell |
 
 The first is the default because the excess pore pressure of isotache1d belongs to the spread stress, not to the weight of the slice. Taking the slice weight with that pore pressure gives an effective stress that neither model computed. D-Stability works as the second choice. Each stage gives the factor of safety of its critical circle with the other choice as well (`factor_of_safety_other`), and `strength_routes.csv` gives both strengths per slice.
 
-With `"settlement"`, `su` is a field on the cells; with `"slices"` the yield stress is. Both are constant from a cell to the boundary of its layer, so the values of two soils are not mixed, and linear between the cells of a layer.
+With `"settlement"`, \( s_u \) is a field on the cells; with `"slices"` the yield stress is. Both are constant from a cell to the boundary of its layer, so the values of two soils are not mixed, and linear between the cells of a layer.
 
 The yield stress is the one of isotache1d, set there with `settings.yield_stress`: the largest effective stress so far (`"max-stress"`, the default), or also the preconsolidation stress on the reference isotache, which grows with creep (`"isotache"`). It is never below the effective stress. After unloading the effective stress drops and the yield stress stays, so the soil is overconsolidated without further input.
 
-`S` and `m` belong to a rate of loading. With `tau_ref` the yield stress is moved from the reference time `tau0` of the settlement case to the isotache of `tau_ref`: it is multiplied by `(tau0 / tau_ref)^(c / (b - a))`. Without `tau_ref` nothing is moved.
+\( S \) and \( m \) belong to a rate of loading. With `tau_ref` the yield stress is moved from the reference time `tau0` of the settlement case to the isotache of `tau_ref`: it is multiplied by \( (\tau_0 / \tau_{ref})^{c/(b-a)} \). Without `tau_ref` nothing is moved.
 
 Drained soils use the pore pressure field and the stresses of the slices.
 
@@ -102,7 +107,7 @@ A coupled run has a stage at:
 - the end of every ramp. All of the load is in place and nothing has drained since. This state is a time step of the settlement run itself, not interpolated;
 - one time step after every load that is placed at once. The state is that of the first time step with the load (`dt0` of the settlement case), so close to undrained but not fully: near a drained boundary and around drains some pore pressure is gone already.
 
-The factor of safety is lowest at the second and third kind and rises in between, while the soil consolidates.
+The factor of safety is lowest at the second and third kind and rises in between, while the soil consolidates. That is the pattern of staged construction on soft soil (Ladd, 1991).
 
 ## Loads and lines that are not in the settlement case
 
@@ -110,7 +115,7 @@ A coupled run can carry loads of its own (traffic on the crest) and forbidden li
 
 - A uniform load keeps its x. A line load stands on the settled surface at its x.
 - A degree of consolidation is given per soil of the settlement case and holds for every piece of that soil in the stage.
-- Where a soil has not consolidated under such a load, `(1 - U)` times the stress of the load is added to the pore pressure of the settlement run. The field of the settlement run has the weight of the soil and the fill in it, and knows nothing of these loads.
+- Where a soil has not consolidated under such a load, \( (1 - U) \) times the stress of the load is added to the pore pressure of the settlement run. The field of the settlement run has the weight of the soil and the fill in it, and knows nothing of these loads.
 - The loads do not settle the soil and do not raise its yield stress.
 - A forbidden line keeps its coordinates; it does not settle.
 
@@ -133,3 +138,7 @@ Any of the three methods can search a coupled stage. The factor of safety "with 
 - **No excavation.** A load that takes away more than was placed is refused.
 
 See also [limitations](../guide/limitations.md).
+
+## References
+
+- Ladd, C.C. (1991). Stability evaluation during staged construction. *Journal of Geotechnical Engineering*, ASCE, 117(4), 540-615. Not opened; cited for the pattern of the factor of safety in time.

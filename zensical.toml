@@ -11,15 +11,19 @@ repo_url = "https://github.com/maarten-betman/slipplane2d"
 repo_name = "maarten-betman/slipplane2d"
 edit_uri = "edit/main/docs/"
 copyright = "MIT licence"
+extra_javascript = [
+  "javascripts/mathjax.js",
+  "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js",
+]
 nav = [
   { "Home" = "index.md" },
-  { "User guide" = [
-    { "Case file and command line" = "guide/case-file.md" },
-    { "Coupled run with isotache1d" = "guide/coupled.md" },
-    { "Python package" = "guide/python.md" },
-    { "Limitations" = "guide/limitations.md" },
+  { "Getting started" = [
+    { "Installation" = "getting-started/installation.md" },
+    { "First run with the CLI" = "getting-started/quickstart.md" },
+    { "First run with Python" = "getting-started/python.md" },
   ] },
   { "Theory" = [
+    { "Overview" = "theory/index.md" },
     { "Geometry and slices" = "theory/geometry.md" },
     { "Pore pressure and free water" = "theory/water.md" },
     { "Strength and yield stress" = "theory/strength.md" },
@@ -30,13 +34,23 @@ nav = [
     { "Coupled stage" = "theory/coupling.md" },
     { "Monte Carlo" = "theory/montecarlo.md" },
   ] },
+  { "User guide" = [
+    { "Case file reference" = "guide/case-file.md" },
+    { "Command line" = "guide/cli.md" },
+    { "Python API" = "guide/python-api.md" },
+    { "Coupled run with isotache1d" = "guide/coupled.md" },
+    { "Monte Carlo" = "guide/monte-carlo.md" },
+    { "Limitations" = "guide/limitations.md" },
+  ] },
+  { "Examples" = "examples/index.md" },
   { "Validation" = [
     { "Overview" = "validation/index.md" },
     { "D-Stability" = "validation/dstability.md" },
     { "James Bay dyke" = "validation/james-bay.md" },
-    { "Muar trial embankment (failure)" = "validation/muar.md" },
-    { "Ballina trial embankment (coupled)" = "validation/ballina.md" },
+    { "Field: Muar trial embankment (failure)" = "validation/muar.md" },
+    { "Field: Ballina trial embankment (coupled)" = "validation/ballina.md" },
   ] },
+  { "References" = "references.md" },
   { "Requirements" = "requirements.md" },
 ]
 
@@ -75,6 +89,7 @@ footnotes = {}
 md_in_html = {}
 tables = {}
 toc.permalink = true
+pymdownx.arithmatex.generic = true
 pymdownx.details = {}
 pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}

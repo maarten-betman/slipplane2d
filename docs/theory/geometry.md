@@ -1,6 +1,6 @@
 # Geometry and slices
 
-A cross-section is a set of closed polygons, each with one soil. The model checks the polygons when the geometry is built, and cuts the body above a slip plane into slices whose weight is exact for the polygons. Units are m, kPa and kN/m3; `x` is horizontal and the elevation `y` is positive upwards.
+A cross-section is a set of closed polygons, each with one soil. The model checks the polygons when the geometry is built, and cuts the body above a slip plane into slices whose weight is exact for the polygons. Units are m, kPa and kN/m3; \( x \) is horizontal and the elevation \( y \) is positive upwards.
 
 ## Polygons
 
@@ -35,7 +35,7 @@ A test compares the soil column of the converted geometry with this rule at 1601
 
 ## Soil column and total vertical stress
 
-The column at `x` lists the soils a vertical meets, from the top down. On a vertical boundary it is the column just right of the boundary; at the right end of the model the one just left of it.
+The column at \( x \) lists the soils a vertical meets, from the top down. On a vertical boundary it is the column just right of the boundary; at the right end of the model the one just left of it.
 
 The total vertical stress at a point is the weight of the column above it: the unsaturated unit weight above the phreatic line and the saturated one below it. It is zero at and above the surface. Free water on the surface is added per slice, see [Water](water.md); loads are not part of it yet. Nothing is extrapolated: a point outside the model, below its base or outside the phreatic line gives an error.
 
@@ -60,6 +60,11 @@ A slip plane may touch the base of the model.
 
 ## Slices
 
+![Slices above the critical circle of the example and the forces on one slice](../assets/figures/theory_slices.png)
+
+The figure shows the 42 slices above the critical circle of the example.
+
+
 Slice boundaries are placed at:
 
 - every vertex of the geometry, of the phreatic line, of the reference lines and their head lines, and of a polyline slip plane;
@@ -73,7 +78,7 @@ The base of a slice is the straight line between its two end points on the slip 
 
 | Quantity | Definition |
 | --- | --- |
-| Base angle `alpha` | `atan2(y_right - y_left, width)`: positive when the base rises towards +x, whatever the direction of sliding |
+| Base angle \( \alpha \) | \( \operatorname{atan2}(y_{right} - y_{left},\ b) \) with \( b \) the width: positive when the base rises towards +x, whatever the direction of sliding |
 | Weight | Unit weight times the exact area of each polygon inside the slice and above the base, split at the phreatic line |
 | Line of action of the weight | First moment of those areas over the weight |
 | Total vertical stress | Weight of the soil column above the middle of the base, plus the free water on it |
