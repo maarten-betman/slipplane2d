@@ -177,15 +177,15 @@ Cargo workspace, as isotache1d.
 - `examples/marine-reclamation/`: a reclamation on a seabed at -7 m CD:
   fill sprayed in water in layers, a platform, drains up to the toe of
   the final slope, a surcharge and the slope trimmed to 1:3.
-  `make_case.py` writes `settlement.toml` (change the script, not the
-  file): it runs the settlement model until the fill thicknesses fit
-  the settlement, so that the fill reaches its levels. `coupling.toml`;
-  `scan.py` prints the residual settlement against surcharge level,
-  drain spacing and waiting period (the design keeps it below 0.30 m
-  in 50 years); `run.py` (two minutes) also runs the case with drains to the crest
-  only, draws the three `docs/assets/figures/marine_reclamation*.png`
-  and prints the numbers of `docs/examples/marine-reclamation.md`; a CLI
-  test holds its factors of safety, its levels and its residual settlement
+  `settlement.toml` gives the fill as levels (`level`, `level_at`),
+  which isotache1d fits to the settlement when it reads the case, and
+  has a `[design]` table: at most 0.30 m of settlement in the 50 years
+  after trimming (`isotache residual`, `isotache design`).
+  `coupling.toml`; `run.py` (two minutes) also runs the case with
+  drains to the crest only, draws the three
+  `docs/assets/figures/marine_reclamation*.png` and prints the numbers
+  of `docs/examples/marine-reclamation.md`; a CLI test holds its
+  factors of safety, its levels and its residual settlement
 - `scripts/plot.py`: draws the files of `slipplane run`;
   `docs/assets/figures/embankment.png` is its figure of the example.
   `scripts/plot_stages.py`: the factor of safety against time of a
@@ -409,7 +409,8 @@ and tested.
     - Fill height is `load / gamma_unsat` of the fill of the coupling,
       on the settled surface; below `TOL_GAP` there is no fill. Loads
       with `fill` must have its unit weights. A negative total load is
-      refused. Where the original surface lies `d` below the water
+      refused, below `LOAD_TOLERANCE` = 1e-6 kPa (loads fitted to a
+      level do not cancel exactly). Where the original surface lies `d` below the water
       level, the first `d` metres of fill are `gamma_sat - GAMMA_W` of
       load per metre and the rest `gamma_unsat` (`fill_height`): fill
       placed in water is in the settlement case as a load of its
