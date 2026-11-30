@@ -4,8 +4,16 @@ The package is under construction. This page lists what the parts that exist do 
 
 ## State of the package
 
-- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file and from Rust, and so does the coupled run on an isotache1d settlement case (with Bishop). There is no Python package yet.
+- Bishop on circles with a grid search, Uplift-Van and Spencer with a search work, with loads, stages and constraints, from a case file, from Rust and from Python, and so does the coupled run on an isotache1d settlement case (with Bishop). The Python package is not on PyPI.
 - Monte Carlo follows.
+
+## Python
+
+- The package is built from source; no wheels are published.
+- A case goes in as a dict or a file, never as objects: there are no Python classes for soils or geometry.
+- The overview of a Spencer search has the factors of safety only, not the points of every slip plane; the files of the command line program have them.
+- The settlement run inside `coupled` is not returned. Run `isotache-settlement` on the same case to look at it.
+- The settlement model inside the package is the commit this repository depends on, which need not be the installed `isotache-settlement`.
 
 ## Case file
 

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "slipplane-stability"
+description = "Slope stability of embankments on soft soil: Bishop, Uplift-Van and Spencer, coupled with a settlement model"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=1.23"]
+dynamic = ["version"]
+keywords = ["geotechnical", "slope stability", "limit equilibrium", "Bishop", "Spencer", "Uplift-Van"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Repository = "https://github.com/maarten-betman/slipplane2d"
+
+[project.optional-dependencies]
+test = ["pytest"]
+notebook = ["matplotlib", "nbclient", "ipykernel"]
+
+[tool.maturin]
+module-name = "slipplane_stability"

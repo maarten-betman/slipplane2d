@@ -1,0 +1,27 @@
+[package]
+name = "slipplane-stability"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Slope stability of embankments on soft soil: Bishop, Uplift-Van and Spencer, coupled with a settlement model"
+readme = "README.md"
+
+[lib]
+name = "slipplane_stability"
+crate-type = ["cdylib"]
+# An extension module has no test harness of its own; it is tested from
+# Python (python/tests).
+test = false
+doctest = false
+
+[dependencies]
+slipplane2d = { path = "../core" }
+slipplane-couple = { path = "../couple" }
+slipplane-cli = { path = "../cli" }
+# the settlement case of a coupled run; same commit as in crates/couple
+isotache-cli = { git = "https://github.com/maarten-betman/isotache1d", rev = "113c05e" }
+pyo3 = { version = "0.30", features = ["abi3-py310"] }
+numpy = "0.30"
+pythonize = "0.30"
+toml = "1.2.3"

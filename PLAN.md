@@ -187,7 +187,25 @@ Done: WP0 to WP8.
   - A coupled run is still Bishop only, and has no loads or forbidden
     lines of its own.
 
-Next: WP11.
+- WP11: `crates/py`, the Python package `slipplane-stability` (module
+  `slipplane_stability`): `run`, `run_stages`, `check`, `coupled`, with a
+  case as a dict or a file and results as NumPy arrays; the calculation
+  releases the GIL (IO3). pytest smoke tests, `examples/stability.ipynb`,
+  and `.github/workflows/python.yml`, which builds the package, runs
+  the tests and executes the notebook.
+  - Decisions 5 and 9 were not answered; the recommendations are in use:
+    the name `slipplane-stability` (free on PyPI on 2026-11-30, as is
+    `slipplane2d`), and two distributions with the coupling in this one.
+    **Nothing is published**: the workflow has no wheel or PyPI jobs.
+    Add them, as in isotache1d, when the owner decides on a release and
+    on the name.
+  - `Case::stages_from_deserializer` and `CoupledCase::from_case` were
+    added to the CLI crate for the dicts.
+  - Not in Python: fit or Monte Carlo (WP13), the state file of
+    requirement C17 (the coupling links the crates instead), the points
+    of every slip plane of a Spencer search.
+
+Next: WP12 (needs the owner, decision 7) or WP13.
 
 Notes for later work packages:
 
@@ -222,7 +240,7 @@ Notes for later work packages:
   (22 MB): ACADS 1 to 5 with Spencer values, Fredlund and Krahn, and many
   more non-circular cases for WP9 and WP10.
 - `Case::run` is for Bishop and `Case::solve` for any method; the Python
-  bindings (WP11) should expose `solve`.
+  bindings use `solve`.
 - The documentation site (Zensical, as isotache1d) is not set up; the
   pages in `docs/` are plain Markdown until then.
 

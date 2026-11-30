@@ -13,8 +13,8 @@ Work through the plan one work package at a time.
 **Status:** WP0 to WP10 are done: geometry, slices, water, strength, Bishop
 with the grid search, Uplift-Van and Spencer with their search, loads,
 degrees of consolidation, stages and constraints, the case file and the
-command line program, and the coupled run on an isotache1d settlement
-case. WP6 (the state that
+command line program, the coupled run on an isotache1d settlement
+case, and the Python package (WP11). WP6 (the state that
 isotache1d hands over) was done in the isotache1d repository. See
 "Current state" in `PLAN.md`.
 
@@ -27,6 +27,10 @@ cargo run --release -- check <case.toml>          # validate a case file without
 cargo run --release -- coupled examples/coupled/settlement.toml examples/coupled/coupling.toml   # coupled run
 cargo run --release -- coupled <settlement.toml> <coupling.toml> --check   # validate both files
 cargo clippy --workspace --all-targets -- -D warnings
+
+# Python bindings (not part of plain `cargo test`; need Python and maturin, in a virtual environment)
+cd crates/py && maturin develop --release && python -m pytest python/tests
+cd examples && jupyter execute stability.ipynb --output /tmp/stability.ipynb   # the notebook must run; CI does this
 
 python3 scripts/plot.py out [figure.png]          # draw the files of a run (needs matplotlib)
 python3 scripts/plot_stages.py out [figure.png]   # draw the files of a coupled run
@@ -102,6 +106,18 @@ Cargo workspace, as isotache1d.
   - `tests/coupled.rs` the coupled example (its factors of safety), its
     files, one entry per rule of the coupling file (`bad_couplings()`),
     `--check` against a run
+- `crates/py` (`slipplane-stability`, Python module
+  `slipplane_stability`): PyO3 bindings
+  - `src/lib.rs`      `run`, `run_stages`, `check`, `coupled`;
+    `StageResult` and `CoupledResult`; the calculation releases the GIL
+  - `LICENSE`         copy of the root `LICENSE` (MIT), so that it ships
+    in the wheel and sdist; keep them equal
+  - `python/tests/`   pytest smoke tests
+  - excluded from `default-members`, so `cargo test` works without Python
+- `.github/workflows/python.yml`: builds the package, runs its tests and
+  executes the notebook on pull requests; nothing is published
+- `examples/stability.ipynb`: notebook tour of the Python package,
+  committed without outputs
 - `examples/embankment.toml`: the example case, with every part of the
   case file commented; a CLI test holds its factor of safety (1.287)
 - `examples/uplift.toml`: a dike on soft clay over sand with a high
@@ -129,6 +145,7 @@ Cargo workspace, as isotache1d.
   `docs/theory/loads-and-stages.md`: loads, consolidation, stages and
   constraints;
   `docs/theory/coupling.md`: what a coupled stage is made of;
+  `docs/guide/python.md`: the Python package;
   `docs/guide/case-file.md`: the case file, the commands and the
   output files; `docs/guide/coupled.md`: the coupled run, the coupling
   file and its output; `docs/guide/limitations.md`: what the package
@@ -148,7 +165,6 @@ Cargo workspace, as isotache1d.
 
 Planned, not there yet:
 
-- `crates/py`: PyO3 bindings
 - `validation/<id>/`: case files, reference values as CSV with their
   origin, `plot.py`
 
@@ -410,6 +426,9 @@ a branch with a proper name instead and open the pull request from that.
   tolerance. A benchmark that does not come out goes into
   `benchmarks/README.md` with its cause.
 - The core crate stays free of third-party dependencies.
+- A change to a result type or to the case file that Python users see
+  updates `crates/py`, its tests, `docs/guide/python.md` and, when it
+  shows there, the notebook.
 - No `unwrap()`/`panic!` on user input. Core functions that take input
   return `Result<_, Error>`; a new input field gets a validation rule and a
   test, and a new field of the case file an entry in `bad_cases()` of

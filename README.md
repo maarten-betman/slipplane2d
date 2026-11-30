@@ -10,8 +10,9 @@ Uplift-Van and Spencer with a search for the slip plane, work from a TOML
 case file, with Mohr-Coulomb, SHANSEP and Su table strength and pore
 pressure from head lines, and so does the coupled run on an isotache1d
 settlement case, with loads, degrees of consolidation, construction stages
-and constraints on the slip plane (work packages 0 to 10 of the plan). The
-Python package and Monte Carlo are not there yet.
+and constraints on the slip plane, from the command line and from Python
+(work packages 0 to 11 of the plan). Monte Carlo and the comparison with
+D-Stability are not there yet.
 
 ```
 cargo run --release -- run examples/embankment.toml
@@ -51,6 +52,17 @@ python3 scripts/plot.py out/6_traffic stages.png
 
 ![Example: the last of six stages, traffic on the embankment](docs/assets/figures/stages.png)
 
+From Python (built from source, see [`docs/guide/python.md`](docs/guide/python.md));
+[`examples/stability.ipynb`](examples/stability.ipynb) is a notebook tour:
+
+```python
+import slipplane_stability as sp
+
+res = sp.run("examples/embankment.toml")
+res.fs                 # 1.287
+res.slices["tau"]      # NumPy array, one value per slice
+```
+
 Planned:
 
 - Bishop, Uplift-Van and Spencer, each with a search for the critical slip
@@ -75,6 +87,7 @@ interface.
 - [`CLAUDE.md`](CLAUDE.md): conventions and rules for changes
 - [`docs/guide/case-file.md`](docs/guide/case-file.md): the case file, the commands and the output files
 - [`docs/guide/coupled.md`](docs/guide/coupled.md): the coupled run, its coupling file and its output files
+- [`docs/guide/python.md`](docs/guide/python.md): the Python package
 - [`docs/theory/coupling.md`](docs/theory/coupling.md): what a coupled stage is made of
 - [`docs/theory/geometry.md`](docs/theory/geometry.md): geometry and slices
 - [`docs/theory/water.md`](docs/theory/water.md): pore pressure and free water
